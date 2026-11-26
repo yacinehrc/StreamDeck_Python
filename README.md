@@ -1,7 +1,7 @@
 # 🎛️ StreamDeck Python
 
-**Transforme n'importe quel écran (téléphone, tablette ou PC) en Stream Deck tactile pour ton ordinateur.**
-Volume, applications, raccourcis clavier, multimédia, horloge : tout se pilote d'un toucher, et tout se personnalise depuis l'écran lui-même.
+**Transforme n'importe quel écran (téléphone, tablette ou PC) en Stream Deck tactile et en tableau de bord pour ton ordinateur.**
+Volume, applications, raccourcis clavier, multimédia, mais aussi météo, température, stats du PC, Pomodoro… : tout se pilote d'un toucher et tout se personnalise depuis l'écran lui-même.
 
 ![Python](https://img.shields.io/badge/Python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white)
@@ -11,7 +11,8 @@ Volume, applications, raccourcis clavier, multimédia, horloge : tout se pilote 
 ![Dépendances front](https://img.shields.io/badge/front-0%20d%C3%A9pendance-blueviolet)
 
 <p align="center">
-  <img src="docs/screenshots/telephone_paysage.png" alt="Interface sur un téléphone en paysage" width="760">
+  <img src="docs/screenshots/telephone_paysage.png" alt="Interface sur un téléphone en paysage" width="49%">
+  <img src="docs/screenshots/infos_telephone.png" alt="Page Infos : météo, température, stats du PC" width="49%">
 </p>
 
 ---
@@ -26,9 +27,14 @@ Volume, applications, raccourcis clavier, multimédia, horloge : tout se pilote 
 | 🎵 **Multimédia** | Lecture/pause, piste précédente, piste suivante |
 | 🖼️ **Vraies icônes** | Le logo de chaque application est extrait directement de Windows (PNG jusqu'à 256 px), plus une bibliothèque de 60 icônes, les emojis ou ta propre image |
 | 📄 **Pages** | Autant de pages que tu veux, navigation par balayage ou par bouton dédié |
-| 🎨 **Thèmes** | 8 thèmes prêts (Nuit, Néon, OLED, Océan, Coucher de soleil, Forêt, Clair, Verre) + couleurs, style plein / contour / verre, arrondi, espacement, police, taille des icônes et du texte |
-| 🕒 **Horloge** | Appui sur l'heure = horloge plein écran ; écran de veille automatique (24 h/12 h, secondes, date, couleurs) |
-| ⚙️ **Paramètres sur l'écran** | Tout se règle depuis le bouton ⚙ de l'interface, avec aperçu en direct, protégé par un **code PIN** |
+| 🎨 **Thèmes** | 8 thèmes prêts (Nuit, Néon, OLED, Océan, Coucher de soleil, Forêt, Clair, Verre) + couleurs, **fond d'écran image**, style plein / contour / verre, arrondi, espacement, police, taille des icônes et du texte |
+| 📐 **Mise en page** | Grille de 1 à 8 colonnes, tuiles de 1 à 8 cases de large **et 1 à 4 de haut** |
+| 🌦️ **Météo** | Temps actuel, ressenti, humidité, vent, lever/coucher du soleil et **prévisions 5 jours** (Open-Meteo, gratuit, sans compte) |
+| 🌡️ **Température** | Widget compact de la température extérieure |
+| 📊 **Stats du PC** | Processeur, mémoire, disque, débit réseau, batterie du PC, en direct (jauges circulaires) |
+| ⏱️ **Minuteur / Pomodoro** | Enchaîne travail et pause avec signal sonore ; chronomètre, compteur, compte à rebours (« J-12 »), note |
+| 🕰️ **Horloges** | Numérique, **analogique** ou calendrier ; appui = horloge plein écran ; écran de veille automatique |
+| ⚙️ **Paramètres sur l'écran** | Tout se règle depuis le bouton ⚙ de l'interface, avec aperçu en direct |
 | 💾 **Profils** | Export / import de la configuration en JSON (profil jeu, travail, stream…) |
 | 🔄 **Multi-écrans** | Plusieurs téléphones / tablettes en même temps, synchronisés automatiquement |
 | 📦 **Léger** | Un seul script Python côté PC, interface web en JavaScript pur (aucun framework, aucun build) |
@@ -66,7 +72,7 @@ pip install -r requirements.txt
 
 > Sous Windows, si `pip` n'est pas reconnu : `py -m pip install -r requirements.txt`
 
-Dépendances : `pycaw` + `comtypes` (volume Windows) et `pyserial` (boîtier USB optionnel). L'interface web n'a **aucune** dépendance.
+Dépendances : `pycaw` + `comtypes` (volume Windows), `psutil` (stats du PC) et `pyserial` (boîtier USB optionnel). L'interface web n'a **aucune** dépendance.
 
 ---
 
@@ -81,7 +87,6 @@ La console affiche :
 ```
 [21:17:15] Sur ce PC             : http://localhost:8765
 [21:17:15] Téléphone / tablette  : http://192.168.1.25:8765  (même réseau WiFi)
-[21:17:15] Code PIN (paramètres) : 4821   (modifiable dans config.json)
 [21:17:15] Ctrl+C pour arrêter.
 ```
 
@@ -118,10 +123,13 @@ Ou en double-cliquant dans le dossier [`scripts/`](scripts) : `lancer.bat`, `lan
 ## 🧭 Prise en main
 
 1. Lance le script et ouvre l'adresse affichée sur ton téléphone / ta tablette.
-2. Touche **⚙** (en haut à droite) et entre le **code PIN** affiché dans la console.
+2. Touche **⚙** (en haut à droite) pour ouvrir les paramètres.
 3. **Boutons** : touche un bouton de l'aperçu pour le modifier, ou *Ajouter un bouton* → *Choisir une application* : la liste de tes applis s'affiche avec leurs vrais logos.
-4. **Apparence** : choisis un thème, ajuste couleurs, arrondis, tailles… L'aperçu se met à jour en direct.
-5. **Enregistrer** : tous les écrans connectés se mettent à jour.
+4. **Météo** : cherche ta ville (et choisis °C ou °F).
+5. **Apparence** : choisis un thème, une image de fond, ajuste couleurs, arrondis, tailles… L'aperçu se met à jour en direct.
+6. **Enregistrer** : tous les écrans connectés se mettent à jour.
+
+Par défaut, 3 pages : **Principal** (son, applis, multimédia), **Raccourcis** et **Infos** (météo, température, horloge analogique, processeur, mémoire, Pomodoro, compte à rebours, réseau). Balaye l'écran pour passer de l'une à l'autre.
 
 <p align="center">
   <img src="docs/screenshots/parametres_bouton.png" alt="Édition d'un bouton" width="49%">
@@ -139,9 +147,28 @@ Ou en double-cliquant dans le dossier [`scripts/`](scripts) : `lancer.bat`, `lan
 | Volume − / + / Muet | Règle le son du PC (appui long = répétition) |
 | Curseur de volume | Glisser pour régler le volume au pourcentage près |
 | Lecture / Précédent / Suivant | Touches multimédia (Spotify, YouTube, VLC…) |
-| Horloge | Affiche l'heure ; un appui l'ouvre en plein écran |
 | Aller à une page | Navigation entre pages (dossiers de boutons) |
 | Case vide | Espace pour aérer la grille |
+
+### Widgets
+
+| Widget | Affichage | Toucher |
+|---|---|---|
+| Météo | 1×1 : icône + température · 2×1 : + ciel, min/max · **2×2** : + ressenti, humidité, vent, soleil, prévisions 5 jours | Actualiser |
+| Température extérieure | Température, ressenti, humidité | Actualiser |
+| Stats du PC | Processeur, Mémoire, Disque, Réseau (↓/↑) ou Batterie du PC | — |
+| Minuteur / Pomodoro | Anneau de progression + temps restant ; mode Pomodoro travail/pause | Démarrer/pause · appui long = zéro |
+| Chronomètre | Temps au dixième | Démarrer/arrêter · appui long = zéro |
+| Compte à rebours | « J-12 », « Jour J » avant une date | — |
+| Compteur | Nombre (mémorisé sur l'écran) | +1 · appui long = zéro |
+| Note | Texte libre | — |
+| Batterie | Batterie du téléphone / de la tablette | — |
+| Horloge | Numérique, analogique ou calendrier | Horloge plein écran (numérique) |
+
+<p align="center">
+  <img src="docs/screenshots/infos_tablette.png" alt="Page Infos sur tablette" width="49%">
+  <img src="docs/screenshots/parametres_meteo.png" alt="Choix de la ville" width="49%">
+</p>
 
 <p align="center">
   <img src="docs/screenshots/page_stream.png" alt="Page Stream avec curseur de volume" width="49%">
@@ -185,8 +212,8 @@ flowchart LR
     H --> I
 ```
 
-- **Front** (`web/`) : HTML/CSS/JS sans framework ni build. Le rendu s'adapte à la taille de l'écran (grille CSS, tailles d'icônes calculées), les réglages sont édités sur une copie avec aperçu en direct puis envoyés au PC.
-- **Back** (`deck_companion.py`) : `http.server` de la bibliothèque standard, un thread unique pour toutes les actions système (nécessaire pour COM sous Windows), validation stricte de la configuration.
+- **Front** (`web/`) : HTML/CSS/JS sans framework ni build. Les widgets (`widgets.js`) dessinent leurs icônes météo et jauges en SVG. Le rendu s'adapte à la taille de l'écran (grille CSS, tailles d'icônes calculées), les réglages sont édités sur une copie avec aperçu en direct puis envoyés au PC.
+- **Back** (`deck_companion.py`) : `http.server` de la bibliothèque standard, un thread unique pour toutes les actions système (nécessaire pour COM sous Windows), validation stricte de la configuration, météo Open-Meteo mise en cache 10 min, échantillonnage des stats PC chaque seconde (`psutil`).
 - **Windows natif** (`winshell.py`, ctypes uniquement) : liste des applis via `Get-StartApps`, logos via `IShellItemImageFactory` (méthode de l'Explorateur, applis Store comprises) avec repli sur la liste d'images système, encodage PNG fait main, raccourcis clavier via `keybd_event`.
 
 ### Structure
@@ -200,34 +227,36 @@ StreamDeck_Python/
 │   ├── index.html
 │   ├── app.js            # interface + éditeur de paramètres (vanilla JS)
 │   ├── style.css         # thèmes via variables CSS
+│   ├── widgets.js        # météo, stats, minuteur, horloges… (SVG)
 │   ├── icons.js          # 60 icônes SVG dessinées pour le projet
 │   └── manifest.webmanifest
 ├── scripts/              # lancer / lancer en arrière-plan / arrêter (Windows)
 ├── docs/screenshots/
-└── config.json           # créé au 1er lancement (non versionné : contient le PIN)
+└── config.json           # créé au 1er lancement (non versionné : tes réglages)
 ```
 
 ### API
 
-| Méthode | Route | Rôle | PIN |
-|---|---|---|---|
-| `GET` | `/api/config` | Configuration (pages, boutons, thème) | — |
-| `GET` | `/api/state` | Volume, muet, révision de config | — |
-| `POST` | `/api/press` `{id}` | Exécute le bouton `id` enregistré | — |
-| `POST` | `/api/volume` `{level}` | Règle le volume (0–100) | — |
-| `POST` | `/api/auth` `{pin}` | Vérifie le code PIN | — |
-| `POST` | `/api/config` `{config}` | Enregistre la configuration | ✅ |
-| `GET` | `/api/apps` | Applications installées sur le PC | ✅ |
-| `GET` | `/api/icon?kind=app&id=…` | Logo PNG d'une application | — |
+| Méthode | Route | Rôle |
+|---|---|---|
+| `GET` | `/api/config` | Configuration (pages, boutons, thème, ville) |
+| `GET` | `/api/state` | Volume, muet, stats du PC, révision de config |
+| `GET` | `/api/weather` | Météo actuelle + prévisions (cache 10 min) |
+| `GET` | `/api/geocode?q=Lyon` | Recherche de ville |
+| `POST` | `/api/press` `{id}` | Exécute le bouton `id` enregistré |
+| `POST` | `/api/volume` `{level}` | Règle le volume (0–100) |
+| `POST` | `/api/config` `{config}` | Enregistre la configuration |
+| `GET` | `/api/apps` | Applications installées sur le PC |
+| `GET` | `/api/icon?kind=app&id=…` | Logo PNG d'une application |
 
 ---
 
 ## 🔒 Sécurité
 
 - L'écran n'envoie **que l'identifiant d'un bouton** : le PC n'exécute que les actions déjà enregistrées dans `config.json`, jamais une commande arbitraire.
-- Toute modification de la configuration exige le **code PIN** (aléatoire au 1er lancement, 5 essais par minute maximum).
 - La configuration reçue est **validée champ par champ** (types de boutons, couleurs, URL `http(s)` uniquement, raccourcis reconnus, taille des images…).
-- Conçu pour le **réseau local** : ne pas exposer le port 8765 sur Internet. `--host 127.0.0.1` limite l'accès au PC lui-même.
+- Les paramètres ne sont pas protégés par mot de passe : toute personne **sur ton réseau local** peut ouvrir la page et modifier les boutons. Sur un réseau partagé (colocation, école…), lance avec `--host 127.0.0.1` (ce PC uniquement) ou n'utilise que ton WiFi privé.
+- Conçu pour le **réseau local** : ne jamais exposer le port 8765 sur Internet.
 
 ---
 
@@ -252,17 +281,26 @@ StreamDeck_Python/
 | « Port 8765 indisponible » | Le script tourne déjà : l'arrêter ou utiliser `--web-port 8766` |
 | `can't open file … deck_companion.py` | Lancer la commande **depuis le dossier du projet** (`cd` dedans) |
 | Un logo ne s'affiche pas | Un pictogramme de remplacement est utilisé ; supprimer `icons_cache/` puis relancer |
-| PIN oublié | Il est dans `config.json` (clé `"pin"`) |
+| « Météo indisponible » | Le **PC** doit avoir accès à Internet (api.open-meteo.com) ; vérifier la ville dans ⚙ → Météo |
+| Stats du PC à « – » | `py -m pip install psutil` puis relancer |
 
 ---
 
 ## 🗺️ Pistes d'évolution
 
+- [x] Widgets : météo, température, stats PC, Pomodoro, compte à rebours… (v3)
+- [ ] Widget « en cours de lecture » (titre et pochette Spotify / YouTube)
 - [ ] Boutons « multi-actions » (macro : plusieurs actions à la suite)
 - [ ] Bouton à état (micro coupé / actif) lu depuis le PC
 - [ ] Profils automatiques selon l'application au premier plan
 - [ ] Intégration OBS (WebSocket) : scènes, enregistrement, live
 - [ ] Version matérielle autonome : écran tactile ESP32-S3 7" relié en WiFi au même serveur
+
+---
+
+## 🙏 Inspiration
+
+Les widgets de la v3 s'inspirent de [PhoneBox](https://github.com/ersinkoc/phonebox), qui transforme un vieux téléphone Android en tableau de bord de bureau. StreamDeck Python reprend l'idée dans une version 100 % navigateur, sans appli à installer.
 
 ---
 
@@ -272,23 +310,11 @@ StreamDeck_Python/
 
 ---
 
-## 🐙 Publier ce projet sur GitHub
+## 🐙 Publier sur GitHub
 
-1. Sur [github.com/new](https://github.com/new) : nom **`StreamDeck_Python`**, **Public**, et **ne coche rien** (pas de README, pas de .gitignore, pas de licence : ils sont déjà là).
-2. Dans un terminal, **depuis le dossier du projet** :
+Dépôt : **https://github.com/yacinehrc/StreamDeck_Python**
 
-```bash
-cd "%USERPROFILE%\Bureau\StreamDeck_Python"     # cmd   (PowerShell : cd "$HOME\Bureau\StreamDeck_Python")
-
-git init
-git add .
-git commit -m "StreamDeck Python : télécommande tactile pour PC"
-git branch -M main
-git remote add origin https://github.com/yacinehrc/StreamDeck_Python.git
-git push -u origin main
-```
-
-**Mises à jour suivantes :**
+Envoyer une mise à jour, depuis le dossier du projet :
 
 ```bash
 git add .
@@ -297,20 +323,17 @@ git push
 ```
 
 <details>
-<summary>Première utilisation de Git sur ce PC</summary>
+<summary>Premier envoi / nouveau PC</summary>
 
 ```bash
-winget install --id Git.Git -e          # installer Git (puis rouvrir le terminal)
-git config --global user.name  "Ton Nom"
-git config --global user.email "ton-email@exemple.com"
+git init
+git add .
+git commit -m "StreamDeck Python"
+git branch -M main
+git remote add origin https://github.com/yacinehrc/StreamDeck_Python.git
+git push -u origin main
 ```
 
-Au premier `git push`, une fenêtre de connexion GitHub s'ouvre dans le navigateur.
-
-Avec **GitHub CLI** (`winget install GitHub.cli`, puis `gh auth login`), une seule commande crée le dépôt et l'envoie :
-
-```bash
-gh repo create StreamDeck_Python --public --source=. --push
-```
+Récupérer le projet sur un autre PC : `git clone https://github.com/yacinehrc/StreamDeck_Python.git`
 
 </details>

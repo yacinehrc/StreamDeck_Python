@@ -1,3 +1,4 @@
 pyserial>=3.5
 pycaw>=20230407; sys_platform == "win32"
 comtypes>=1.2; sys_platform == "win32"
+psutil>=5.9

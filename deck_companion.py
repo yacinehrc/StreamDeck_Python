@@ -4,7 +4,8 @@ deck_companion.py — StreamDeck Python : télécommande tactile pour le PC.
 
   * Télécommande web entièrement personnalisable (smartphone / tablette) :
     pages, boutons, icônes réelles des applis du PC, thèmes, couleurs, horloge…
-    Tout se règle depuis le bouton ⚙ de l'interface (protégé par un code PIN).
+    Widgets façon PhoneBox : météo, température, stats du PC, minuteur, compte à rebours…
+    Tout se règle depuis le bouton ⚙ de l'interface.
   * Boîtier USB (ESP32 / Leonardo) : reçoit VOL_UP, MUTE, APP:2… et renvoie
     l'heure, le volume et les libellés.
 
@@ -23,13 +24,11 @@ import argparse
 import calendar
 import copy
 import hashlib
-import hmac
 import json
 import mimetypes
 import os
 import platform
 import queue
-import random
 import re
 import secrets
 import shlex
@@ -389,7 +388,11 @@ class IconService(threading.Thread):
 #  Configuration (pages, boutons, thème) — validation stricte
 # =====================================================================
 TILE_TYPES = {"vol_down", "vol_up", "mute", "play", "next", "prev", "volume", "clock",
-              "app", "file", "url", "hotkey", "page", "empty"}
+              "app", "file", "url", "hotkey", "page", "empty",
+              # widgets (affichage d'informations)
+              "weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery"}
+STAT_METRICS = {"cpu", "ram", "disk", "net", "pcbattery"}
+CLOCK_STYLES = {"digital", "analog", "date"}
 ICON_KINDS = {"auto", "builtin", "emoji", "image", "none"}
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 IMAGE_RE = re.compile(r"^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$")
@@ -398,14 +401,18 @@ DEFAULT_THEME = {"preset": "nuit", "bg1": "#0e1016", "bg2": "#1d1638", "bgStyle"
                  "tile": "#262b38", "text": "#ffffff", "accent": "#00beff", "style": "solid",
                  "radius": 18, "gap": 10, "iconScale": 0.42, "labelSize": 15, "showLabels": True,
                  "font": "system", "topBar": True, "fullscreenOnTap": True, "pressFx": "scale",
-                 "haptic": True}
+                 "haptic": True, "bgImage": "", "bgDim": 0.35}
 DEFAULT_CLOCK = {"h24": True, "seconds": True, "date": True, "color": "#ffffff",
                  "accent": "#ff9600", "screensaver": 2, "dim": True}
 NUMERIC_LIMITS = {"radius": (0, 40), "gap": (0, 30), "iconScale": (0.15, 0.8),
-                  "labelSize": (8, 32), "screensaver": (0, 120)}
-ENUMS = {"bgStyle": {"solid", "gradient"}, "style": {"solid", "outline", "glass"},
+                  "labelSize": (8, 32), "screensaver": (0, 120), "bgDim": (0, 0.85)}
+ENUMS = {"bgStyle": {"solid", "gradient", "image"}, "style": {"solid", "outline", "glass"},
          "font": {"system", "rounded", "mono", "serif", "condensed"},
          "pressFx": {"scale", "glow", "none"}}
+
+
+DEFAULT_WEATHER = {"name": "Paris", "country": "France", "lat": 48.8566, "lon": 2.3522, "unit": "celsius"}
+BG_IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
 
 
 def new_id():
@@ -430,8 +437,10 @@ def default_config(legacy_apps=None):
                       bg="#5b3fb0") for a in apps[:4]]
     return {
         "version": 2,
-        "pin": f"{random.randint(0, 9999):04d}",
+        "v3_pages": True,
+        "match_rev": 2,
         "volume_step": 4,
+        "weather": dict(DEFAULT_WEATHER),
         "theme": dict(DEFAULT_THEME),
         "clock": dict(DEFAULT_CLOCK),
         "pages": [
@@ -453,8 +462,26 @@ def default_config(legacy_apps=None):
                      path=str(Path.home() / "Downloads")),
                 tile("page", "Retour", {"kind": "builtin", "value": "arrow-left"}, bg="#11806a", target=0),
                 {**tile("volume", "Volume"), "span": 4}]},
+            infos_page(back_target=0),
         ],
     }
+
+
+def infos_page(back_target=0):
+    """Page de widgets façon tableau de bord : météo, température, stats, minuteur…"""
+    today = time.localtime()
+    noel = f"{today.tm_year + (1 if (today.tm_mon, today.tm_mday) > (12, 25) else 0)}-12-25"
+    return {"name": "Infos", "cols": 4, "tiles": [
+        {**tile("weather", "Météo"), "span": 2, "rows": 2},
+        tile("temp", "Température"),
+        {**tile("clock", "Horloge"), "style": "analog"},
+        {**tile("stat", "Processeur"), "metric": "cpu"},
+        {**tile("stat", "Mémoire"), "metric": "ram"},
+        {**tile("timer", "Pomodoro", bg="#c8323c"), "minutes": 25, "breakMinutes": 5},
+        {**tile("countdown", "Noël", bg="#11806a"), "date": noel},
+        {**tile("stat", "Réseau"), "metric": "net"},
+        tile("page", "Accueil", {"kind": "builtin", "value": "home"}, bg="#2460c8", target=back_target),
+    ]}
 
 
 def _num(v, lo, hi, default):
@@ -471,7 +498,9 @@ def _clean_section(src, defaults):
     src = src if isinstance(src, dict) else {}
     for k, d in defaults.items():
         v = src.get(k, d)
-        if isinstance(d, bool):
+        if k == "bgImage":
+            out[k] = v if isinstance(v, str) and len(v) <= 3_000_000 and BG_IMAGE_RE.match(v) else ""
+        elif isinstance(d, bool):
             out[k] = bool(v)
         elif k in NUMERIC_LIMITS:
             out[k] = _num(v, *NUMERIC_LIMITS[k], d)
@@ -509,6 +538,7 @@ def _clean_tile(t, ids: set):
     ids.add(tid)
     out = {"id": tid, "type": t["type"], "label": str(t.get("label", ""))[:40],
            "span": int(_num(t.get("span", 1), 1, 8, 1)),
+           "rows": int(_num(t.get("rows", 1), 1, 4, 1)),
            "bg": t.get("bg") if isinstance(t.get("bg"), str) and COLOR_RE.match(t.get("bg")) else "",
            "fg": t.get("fg") if isinstance(t.get("fg"), str) and COLOR_RE.match(t.get("fg")) else "",
            "icon": _clean_icon(t.get("icon"))}
@@ -530,10 +560,36 @@ def _clean_tile(t, ids: set):
         out["keys"] = keys
     elif typ == "page":
         out["target"] = int(_num(t.get("target", 0), 0, 49, 0))
+    elif typ == "clock":
+        out["style"] = t.get("style") if t.get("style") in CLOCK_STYLES else "digital"
+    elif typ == "stat":
+        out["metric"] = t.get("metric") if t.get("metric") in STAT_METRICS else "cpu"
+    elif typ == "timer":
+        out["minutes"] = _num(t.get("minutes", 25), 0.5, 600, 25.0)
+        out["breakMinutes"] = _num(t.get("breakMinutes", 0), 0, 120, 0.0)
+    elif typ == "countdown":
+        d = str(t.get("date", ""))[:10]
+        out["date"] = d if re.match(r"^\d{4}-\d{2}-\d{2}$", d) else ""
+    elif typ == "note":
+        out["text"] = str(t.get("text", ""))[:600]
     return out
 
 
-def clean_config(cfg: dict, pin: str) -> dict:
+def _clean_weather(w):
+    w = w if isinstance(w, dict) else {}
+    out = dict(DEFAULT_WEATHER)
+    try:
+        lat, lon = float(w.get("lat")), float(w.get("lon"))
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            out.update(lat=round(lat, 4), lon=round(lon, 4),
+                       name=str(w.get("name", ""))[:60] or "Ma ville", country=str(w.get("country", ""))[:60])
+    except (TypeError, ValueError):
+        pass
+    out["unit"] = "fahrenheit" if w.get("unit") == "fahrenheit" else "celsius"
+    return out
+
+
+def clean_config(cfg: dict) -> dict:
     if not isinstance(cfg, dict):
         raise ValueError("configuration invalide")
     pages = cfg.get("pages")
@@ -550,11 +606,13 @@ def clean_config(cfg: dict, pin: str) -> dict:
         clean_pages.append({"name": str(p.get("name", "Page"))[:30] or "Page",
                             "cols": int(_num(p.get("cols", 4), 1, 8, 4)),
                             "tiles": [_clean_tile(t, ids) for t in tiles]})
-    return {"version": 2, "pin": pin, "auto_matched": bool(cfg.get("auto_matched", False)),
+    return {"version": 2, "auto_matched": bool(cfg.get("auto_matched", False)),
+            "v3_pages": bool(cfg.get("v3_pages", False)),
             "match_rev": int(_num(cfg.get("match_rev", 0), 0, 99, 0)),
             "volume_step": int(_num(cfg.get("volume_step", 4), 1, 20, 4)),
             "theme": _clean_section(cfg.get("theme"), DEFAULT_THEME),
             "clock": _clean_section(cfg.get("clock"), DEFAULT_CLOCK),
+            "weather": _clean_weather(cfg.get("weather")),
             "pages": clean_pages}
 
 
@@ -569,33 +627,41 @@ class ConfigStore:
                 path.with_suffix(".v1.bak").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
                 log("Ancienne configuration convertie (copie : config.v1.bak)")
             raw = default_config(raw.get("apps"))
-        pin = str(raw.get("pin", "")) if re.match(r"^\d{4,8}$", str(raw.get("pin", ""))) \
-            else f"{random.randint(0, 9999):04d}"
         try:
-            self.cfg = clean_config(raw, pin)
+            self.cfg = clean_config(raw)
         except ValueError as e:
             log("config.json invalide, configuration par défaut utilisée :", e)
-            self.cfg = clean_config(default_config(), pin)
+            self.cfg = clean_config(default_config())
+        self._add_infos_page()
         self._write()
+
+    def _add_infos_page(self):
+        """v3 : ajoute la page « Infos » (météo, stats…) aux configurations existantes."""
+        if self.cfg.get("v3_pages"):
+            return
+        widget_types = {"weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery"}
+        has_widgets = any(t["type"] in widget_types for p in self.cfg["pages"] for t in p["tiles"])
+        if not has_widgets and len(self.cfg["pages"]) < 50:
+            page = clean_config({"pages": [infos_page(back_target=0)]})["pages"][0]
+            self.cfg["pages"].append(page)
+            log("Nouvelle page « Infos » ajoutée (météo, température, stats du PC…)")
+        self.cfg["v3_pages"] = True
 
     def _write(self):
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    @property
-    def pin(self):
-        return self.cfg["pin"]
-
     def public(self):
         with self.lock:
             c = copy.deepcopy(self.cfg)
-        c.pop("pin", None)
         c["rev"] = self.rev
         return c
 
     def save(self, new_cfg: dict):
-        cleaned = clean_config(new_cfg, self.pin)
+        cleaned = clean_config(new_cfg)
+        cleaned["match_rev"] = max(cleaned["match_rev"], self.cfg.get("match_rev", 0))
+        cleaned["v3_pages"] = True
         with self.lock:
             self.cfg = cleaned
             self.rev += 1
@@ -852,35 +918,135 @@ class SerialLink(threading.Thread):
 # =====================================================================
 #  Serveur web
 # =====================================================================
-STATIC_FILES = {"index.html", "style.css", "app.js", "icons.js", "manifest.webmanifest", "icon.svg"}
+STATIC_FILES = {"index.html", "style.css", "app.js", "icons.js", "widgets.js", "manifest.webmanifest", "icon.svg"}
 MAX_BODY = 8 * 1024 * 1024
 
 
-class AuthGuard:
-    """Code PIN + blocage temporaire après 5 essais ratés."""
+# =====================================================================
+#  Météo (Open-Meteo : gratuit, sans clé d'API) et statistiques du PC
+# =====================================================================
+WMO_FR = {0: "Ciel dégagé", 1: "Plutôt dégagé", 2: "Partiellement nuageux", 3: "Couvert",
+          45: "Brouillard", 48: "Brouillard givrant", 51: "Bruine légère", 53: "Bruine", 55: "Bruine dense",
+          56: "Bruine verglaçante", 57: "Bruine verglaçante", 61: "Pluie faible", 63: "Pluie", 65: "Pluie forte",
+          66: "Pluie verglaçante", 67: "Pluie verglaçante", 71: "Neige faible", 73: "Neige", 75: "Neige forte",
+          77: "Grains de neige", 80: "Averses", 81: "Averses", 82: "Fortes averses", 85: "Averses de neige",
+          86: "Averses de neige", 95: "Orage", 96: "Orage et grêle", 99: "Orage et grêle"}
+
+
+def http_json(url: str, timeout=8):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "StreamDeckPython/3"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def parse_forecast(data: dict, place: dict) -> dict:
+    cur, daily = data.get("current", {}), data.get("daily", {})
+    days = []
+    for i, d in enumerate(daily.get("time", [])[:6]):
+        def at(key, i=i):
+            arr = daily.get(key) or []
+            return arr[i] if i < len(arr) else None
+        days.append({"date": d, "code": at("weather_code"), "tmax": at("temperature_2m_max"),
+                     "tmin": at("temperature_2m_min"), "rain": at("precipitation_probability_max"),
+                     "sunrise": (at("sunrise") or "")[11:16], "sunset": (at("sunset") or "")[11:16]})
+    code = cur.get("weather_code")
+    return {"ok": True, "place": place.get("name", ""), "unit": "°F" if place.get("unit") == "fahrenheit" else "°C",
+            "current": {"temp": cur.get("temperature_2m"), "feels": cur.get("apparent_temperature"),
+                        "humidity": cur.get("relative_humidity_2m"), "wind": cur.get("wind_speed_10m"),
+                        "code": code, "label": WMO_FR.get(code, ""), "is_day": bool(cur.get("is_day", 1))},
+            "days": days, "updated": time.strftime("%H:%M")}
+
+
+class WeatherService:
+    TTL = 600   # 10 minutes
 
     def __init__(self, store: ConfigStore):
         self.store = store
-        self.fails: list[float] = []
+        self.cache = None
+        self.cache_key = None
+        self.cache_at = 0.0
         self.lock = threading.Lock()
 
-    def check(self, pin: str | None) -> bool:
+    def get(self):
+        w = copy.deepcopy(self.store.cfg.get("weather", DEFAULT_WEATHER))
+        key = (w["lat"], w["lon"], w["unit"])
         with self.lock:
-            now = time.time()
-            self.fails = [t for t in self.fails if now - t < 60]
-            if len(self.fails) >= 5:
-                return False
-            ok = bool(pin) and hmac.compare_digest(str(pin), self.store.pin)
-            if not ok:
-                self.fails.append(now)
-            return ok
+            if self.cache and self.cache_key == key and time.time() - self.cache_at < self.TTL:
+                return self.cache
+            url = ("https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+                   "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,"
+                   "wind_speed_10m,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,"
+                   "sunrise,sunset,precipitation_probability_max&timezone=auto&forecast_days=6"
+                   "&temperature_unit={unit}").format(**w)
+            try:
+                res = parse_forecast(http_json(url), w)
+            except Exception as e:
+                log("Météo indisponible :", e)
+                if self.cache and self.cache_key == key:
+                    return self.cache            # dernière valeur connue
+                return {"ok": False, "error": "Météo indisponible (connexion Internet du PC ?)",
+                        "place": w["name"]}
+            self.cache, self.cache_key, self.cache_at = res, key, time.time()
+            return res
+
+
+def geocode(query: str):
+    from urllib.parse import quote
+    data = http_json("https://geocoding-api.open-meteo.com/v1/search?count=8&language=fr&format=json&name="
+                     + quote(query))
+    return [{"name": r.get("name", ""), "admin": r.get("admin1", ""), "country": r.get("country", ""),
+             "lat": r.get("latitude"), "lon": r.get("longitude")} for r in data.get("results", []) or []]
+
+
+class StatsSampler(threading.Thread):
+    """Mesure CPU / RAM / disque / réseau / batterie du PC chaque seconde (psutil)."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.stats = None
+        try:
+            import psutil  # noqa: F401
+            self.available = True
+        except ImportError:
+            self.available = False
+            log("psutil absent : statistiques du PC désactivées (pip install psutil)")
+
+    def run(self):
+        if not self.available:
+            return
+        import psutil
+        psutil.cpu_percent(None)
+        last = psutil.net_io_counters()
+        last_t = time.time()
+        disk_root = os.environ.get("SystemDrive", "C:") + "\\" if SYSTEM == "Windows" else "/"
+        while True:
+            time.sleep(1)
+            try:
+                now = psutil.net_io_counters()
+                t = time.time()
+                dt = max(0.001, t - last_t)
+                vm = psutil.virtual_memory()
+                du = psutil.disk_usage(disk_root)
+                bat = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+                self.stats = {
+                    "cpu": round(psutil.cpu_percent(None)),
+                    "ram": round(vm.percent), "ramUsed": round(vm.used / 2**30, 1), "ramTotal": round(vm.total / 2**30, 1),
+                    "disk": round(du.percent), "diskFree": round(du.free / 2**30),
+                    "down": round((now.bytes_recv - last.bytes_recv) / dt), "up": round((now.bytes_sent - last.bytes_sent) / dt),
+                    "battery": None if not bat else {"percent": round(bat.percent), "plugged": bool(bat.power_plugged)},
+                }
+                last, last_t = now, t
+            except Exception as e:
+                log("Statistiques :", e)
+                time.sleep(5)
 
 
 def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
-                 icons: IconService, guard: AuthGuard):
+                 icons: IconService, weather: WeatherService, sampler: StatsSampler):
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "StreamDeckPython/2"
+        server_version = "StreamDeckPython/3"
 
         def _send(self, code, body, ctype="application/json", cache="no-store"):
             data = body if isinstance(body, (bytes, bytearray)) else (
@@ -899,9 +1065,6 @@ def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
                 raise ValueError("requête trop volumineuse")
             return json.loads(self.rfile.read(n) or b"{}")
 
-        def _authed(self):
-            return guard.check(self.headers.get("X-Pin"))
-
         # ---------------- GET ----------------
         def do_GET(self):
             url = urlparse(self.path)
@@ -917,10 +1080,19 @@ def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
                 st = engine.snapshot()
                 st["rev"] = store.rev
                 st["time"] = local_epoch()
+                st["stats"] = sampler.stats
                 return self._send(200, st)
+            if path == "/api/weather":
+                return self._send(200, weather.get())
+            if path == "/api/geocode":
+                query = q.get("q", [""])[0].strip()[:80]
+                if len(query) < 2:
+                    return self._send(200, [])
+                try:
+                    return self._send(200, geocode(query))
+                except Exception as e:
+                    return self._send(502, {"error": f"Recherche impossible : {e}"})
             if path == "/api/apps":
-                if not self._authed():
-                    return self._send(403, {"error": "PIN incorrect"})
                 return self._send(200, catalog.public() if not q.get("refresh") else
                                   [{"id": a["id"], "name": a["name"]} for a in catalog.list(refresh=True)])
             if path == "/api/icon":
@@ -966,11 +1138,9 @@ def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
                     return self._send(400, {"error": "niveau invalide"})
                 engine.submit("volset", level)
                 return self._send(200, {"ok": True})
-            if path == "/api/auth":
-                return self._send(200, {"ok": guard.check(body.get("pin"))})
+            if path == "/api/auth":                 # compatibilité anciennes pages
+                return self._send(200, {"ok": True})
             if path == "/api/config":
-                if not self._authed():
-                    return self._send(403, {"error": "PIN incorrect"})
                 try:
                     store.save(body.get("config"))
                 except (ValueError, TypeError, KeyError) as e:
@@ -1036,7 +1206,9 @@ def main():
         log("Recherche du boîtier USB...")
 
     if use_web:
-        handler = make_handler(engine, store, catalog, icons, AuthGuard(store))
+        sampler = StatsSampler()
+        sampler.start()
+        handler = make_handler(engine, store, catalog, icons, WeatherService(store), sampler)
         try:
             server = ThreadingHTTPServer((args.host, args.web_port), handler)
         except OSError as e:
@@ -1046,7 +1218,6 @@ def main():
         log(f"Sur ce PC             : {local_url}")
         if args.host != "127.0.0.1":
             log(f"Téléphone / tablette  : http://{lan_ip()}:{args.web_port}  (même réseau WiFi)")
-        log(f"Code PIN (paramètres) : {store.pin}   (modifiable dans config.json)")
         log("Ctrl+C pour arrêter.")
         if args.open:
             import webbrowser

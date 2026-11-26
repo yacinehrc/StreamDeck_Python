@@ -65,7 +65,16 @@
     file: { name: "Programme, fichier ou dossier", icon: "folder", group: "Lancer", label: "Dossier" },
     url: { name: "Site web", icon: "globe", group: "Lancer", label: "Site" },
     hotkey: { name: "Raccourci clavier", icon: "keyboard", group: "Lancer", label: "Raccourci" },
-    clock: { name: "Horloge", icon: "clock", group: "Divers", label: "Horloge" },
+    clock: { name: "Horloge (numérique, analogique, date)", icon: "clock", group: "Widgets", label: "Horloge" },
+    weather: { name: "Météo", icon: "cloud", group: "Widgets", label: "Météo" },
+    temp: { name: "Température extérieure", icon: "sun", group: "Widgets", label: "Température" },
+    stat: { name: "Stats du PC (CPU, RAM, disque, réseau)", icon: "chart", group: "Widgets", label: "Processeur" },
+    timer: { name: "Minuteur / Pomodoro", icon: "clock", group: "Widgets", label: "Minuteur" },
+    stopwatch: { name: "Chronomètre", icon: "clock", group: "Widgets", label: "Chrono" },
+    countdown: { name: "Compte à rebours", icon: "calendar", group: "Widgets", label: "Événement" },
+    counter: { name: "Compteur", icon: "plus", group: "Widgets", label: "Compteur" },
+    note: { name: "Note", icon: "file", group: "Widgets", label: "" },
+    battery: { name: "Batterie de cet écran", icon: "bolt", group: "Widgets", label: "Batterie" },
     page: { name: "Aller à une page", icon: "arrow-right", group: "Divers", label: "Page" },
     empty: { name: "Case vide", icon: null, group: "Divers", label: "" },
   };
@@ -94,7 +103,7 @@
 
   const S = {
     cfg: null, draft: null, editing: false, page: 0, vol: null, muted: false, offline: false,
-    pin: ls.get("deck_pin"), apps: null, sel: null, tab: "tiles", editPage: 0,
+    apps: null, sel: null, tab: "tiles", editPage: 0,
     lastTouch: Date.now(), bigOpen: false, bigAuto: false, volDrag: false,
   };
   const C = () => (S.editing ? S.draft : S.cfg);
@@ -103,7 +112,6 @@
   async function api(path, opts) {
     opts = opts || {};
     const headers = { "Content-Type": "application/json" };
-    if (opts.auth) headers["X-Pin"] = S.pin || "";
     const r = await fetch(path, {
       method: opts.body ? "POST" : "GET", headers, cache: "no-store",
       body: opts.body ? JSON.stringify(opts.body) : undefined,
@@ -127,6 +135,10 @@
     st.setProperty("--label", t.labelSize + "px");
     st.setProperty("--is", t.iconScale);
     st.setProperty("--font", FONTS[t.font] || FONTS.system);
+    if (t.bgStyle === "image" && t.bgImage) {
+      const d = t.bgDim || 0;
+      st.setProperty("--bgimg", "linear-gradient(rgba(0,0,0," + d + "), rgba(0,0,0," + d + ")), url(\"" + t.bgImage + "\") center / cover no-repeat");
+    } else st.removeProperty("--bgimg");
     document.body.className = ["style-" + t.style, "fx-" + t.pressFx, t.showLabels ? "" : "nolabels",
       t.topBar ? "" : "notop"].join(" ");
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -187,11 +199,14 @@
       (th.style === "solid" && lum(bg) < .18 && lum(th.text) < .3 ? "#ffffff" : th.text);
     const el = h("div", { class: "tile t-" + t.type + (t.fg ? " customfg" : ""), "data-id": t.id });
     el.style.gridColumn = "span " + Math.min(t.span || 1, cols);
+    el.style.gridRow = "span " + (t.rows || 1);
+    el.style.setProperty("--rows", t.rows || 1);
     el.style.setProperty("--tbg", bg);
     el.style.setProperty("--tbga", hexA(bg, .38));
     el.style.setProperty("--tfg", fg);
     el.style.setProperty("--tline", t.bg || (lum(th.tile) < .2 ? th.accent : th.tile));
     if (t.type === "empty") { el.classList.add("empty"); return el; }
+    if (W.isWidget(t)) { W.render(el, t, cfg, cols); return el; }
     if (t.type === "clock") {
       el.append(h("div", { class: "tclock" }, fmtTime(new Date(), cfg.clock, false)));
       if (t.label) el.append(h("div", { class: "tlabel" }, t.label));
@@ -209,13 +224,21 @@
     return el;
   }
   function gridRows(page) {
-    let rows = 1, col = 0;
+    // même algorithme que le placement automatique de CSS Grid (mode « sparse »)
+    const cols = page.cols, occ = [];
+    let r = 0, c = 0, maxRow = 1;
+    const free = (row, col, w, hh) => {
+      for (let y = row; y < row + hh; y++) for (let x = col; x < col + w; x++) if (occ[y] && occ[y][x]) return false;
+      return true;
+    };
     for (const t of page.tiles) {
-      const span = Math.min(t.span || 1, page.cols);
-      if (col + span > page.cols) { rows++; col = 0; }
-      col += span;
+      const w = Math.min(t.span || 1, cols), hh = Math.max(1, t.rows || 1);
+      for (;;) { if (c + w > cols) { r++; c = 0; continue; } if (free(r, c, w, hh)) break; c++; }
+      for (let y = r; y < r + hh; y++) { occ[y] = occ[y] || []; for (let x = c; x < c + w; x++) occ[y][x] = true; }
+      maxRow = Math.max(maxRow, r + hh);
+      c += w;
     }
-    return rows;
+    return maxRow;
   }
   function layoutGrid(grid, page, cfg) {
     const rows = gridRows(page);
@@ -225,7 +248,9 @@
     const gap = cfg.theme.gap;
     const th = (r.height - gap * (rows - 1)) / rows;
     const tw = (r.width - gap * (page.cols - 1)) / page.cols;
-    grid.style.setProperty("--th", Math.max(24, Math.min(th, tw * 1.05)) + "px");
+    const size = Math.max(24, Math.min(th, tw * 1.05));
+    grid.style.setProperty("--th", size + "px");
+    grid.classList.toggle("compact", size < 120);
   }
   function findTile(id, cfg) {
     for (const p of (cfg || S.cfg).pages) for (const t of p.tiles) if (t.id === id) return t;
@@ -267,8 +292,12 @@
   }
   function activate(t) {
     if (t.type === "page") return goPage(t.target || 0);
+    if (W.isWidget(t)) { haptic(); W.tap(t); return updateLive(); }
     if (t.type === "clock") return openBig(false);
     fire(t);
+  }
+  function haptic() {
+    if (S.cfg.theme.haptic && navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* ignoré */ } }
   }
 
   let volTimer = null, volPending = null;
@@ -303,6 +332,14 @@
         sliderMove(e, el);
         return;
       }
+      if (W.hasLongPress(t)) {
+        const cur = s;
+        cur.long = setTimeout(() => {
+          cur.longDone = true; el.classList.remove("pressed");
+          if (navigator.vibrate) { try { navigator.vibrate(40); } catch (err) { /* ignoré */ } }
+          W.longPress(t); updateLive(); toast("Remis à zéro");
+        }, 650);
+      }
       if (t.type === "vol_up" || t.type === "vol_down") {
         fire(t); s.fired = true;
         const cur = s;
@@ -313,15 +350,16 @@
       if (!s) return;
       if (s.slider) return sliderMove(e, s.el);
       if (Math.abs(e.clientX - s.x) > 14 || Math.abs(e.clientY - s.y) > 14) {
-        s.moved = true; clearTimeout(s.repeat);
+        s.moved = true; clearTimeout(s.repeat); clearTimeout(s.long);
         if (s.el) s.el.classList.remove("pressed");
       }
     });
     const end = (e, cancel) => {
       if (!s) return;
       const cur = s; s = null;
-      clearTimeout(cur.repeat);
+      clearTimeout(cur.repeat); clearTimeout(cur.long);
       if (cur.el) cur.el.classList.remove("pressed");
+      if (cur.longDone) return;
       if (cur.slider) { setTimeout(() => { S.volDrag = false; }, 600); return; }
       const dx = e.clientX - cur.x, dy = e.clientY - cur.y;
       if (cur.moved && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) return goPage(S.page + (dx < 0 ? 1 : -1));
@@ -354,6 +392,8 @@
     $("#volFill").style.width = (S.vol == null ? 0 : S.vol) + "%";
     $("#volPct").textContent = S.offline ? "hors ligne" : (S.vol == null ? "" : (S.muted ? "muet" : S.vol + "%"));
     document.querySelectorAll("#grid .tclock").forEach(el => { el.textContent = fmtTime(now, cfg.clock, false); });
+    const page = cfg.pages[S.page];
+    if (page) W.refreshAll($("#grid"), cfg, id => findTile(id), page.cols);
     document.querySelectorAll("#grid .t-mute").forEach(el => el.classList.toggle("on", !!S.muted));
     document.querySelectorAll("#grid .t-volume").forEach(el => {
       el.querySelector(".vfill").style.width = (S.vol || 0) + "%";
@@ -385,6 +425,7 @@
       S.offline = false;
       if (!S.volDrag) S.vol = st.volume;
       S.muted = st.muted;
+      W.DATA.stats = st.stats || null;
       if (S.cfg && st.rev !== S.cfg.rev && !S.editing) {
         S.cfg = await api("/api/config");
         renderDeck();
@@ -394,6 +435,7 @@
   }
 
   function tick() {
+    W.tick();
     updateLive();
     const c = S.cfg && S.cfg.clock;
     if (c && c.screensaver > 0 && !S.bigOpen && !S.editing &&
@@ -408,44 +450,7 @@
   }
 
   // =================================================================== PARAMÈTRES
-  function pinDialog() {
-    return new Promise(resolve => {
-      const input = h("input", { type: "tel", inputmode: "numeric", maxlength: "8", autocomplete: "off", placeholder: "••••" });
-      const msg = h("div", { class: "hint" }, "Le code s'affiche dans la console du PC au lancement du script.");
-      const box = h("div", { class: "pinbox" },
-        h("h2", {}, "Code PIN"), msg, input,
-        h("div", { class: "row", style: { justifyContent: "center" } },
-          h("button", { class: "btn", onclick: () => close(false) }, "Annuler"),
-          h("button", { class: "btn primary", onclick: submit }, "Valider")));
-      const modal = h("div", { class: "modal" }, box);
-      input.addEventListener("keydown", e => { if (e.key === "Enter") submit(); });
-      $("#modalRoot").append(modal);
-      setTimeout(() => input.focus(), 50);
-      function close(ok) { modal.remove(); resolve(ok); }
-      async function submit() {
-        try {
-          const r = await api("/api/auth", { body: { pin: input.value.trim() } });
-          if (r.ok) { S.pin = input.value.trim(); ls.set("deck_pin", S.pin); return close(true); }
-          msg.textContent = "Code incorrect (5 essais par minute).";
-        } catch (e) { msg.textContent = "PC injoignable."; }
-        box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
-        input.select();
-      }
-    });
-  }
-  async function ensurePin() {
-    if (S.pin) {
-      try {
-        const r = await api("/api/auth", { body: { pin: S.pin } });
-        if (r.ok) return true;
-      } catch (e) { toast("PC injoignable"); return false; }
-      S.pin = null; ls.del("deck_pin");
-    }
-    return pinDialog();
-  }
-
   async function openSettings() {
-    if (!(await ensurePin())) return;
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { /* ignoré */ });
     S.draft = clone(S.cfg);
     S.editing = true; S.editPage = S.page; S.sel = null; S.tab = "tiles";
@@ -464,13 +469,14 @@
   }
   async function saveSettings() {
     try {
-      await api("/api/config", { auth: true, body: { config: S.draft } });
+      const placeChanged = JSON.stringify(S.draft.weather) !== JSON.stringify(S.cfg.weather);
+      await api("/api/config", { body: { config: S.draft } });
       S.cfg = await api("/api/config");
+      if (placeChanged) W.loadWeather(true);
       closeSettings();
       toast("Enregistré ✓");
     } catch (e) {
-      if (e.status === 403) { S.pin = null; ls.del("deck_pin"); toast("Code PIN refusé"); }
-      else toast("Erreur : " + e.message);
+      toast("Erreur : " + e.message);
     }
   }
 
@@ -485,10 +491,10 @@
     const prevEditor = $("#editorCol");
     const edScroll = prevEditor ? prevEditor.scrollTop : 0;
     applyTheme(D());
-    const tabs = [["tiles", "Boutons"], ["pages", "Pages"], ["look", "Apparence"], ["clock", "Horloge"], ["backup", "Sauvegarde"]];
+    const tabs = [["tiles", "Boutons"], ["pages", "Pages"], ["look", "Apparence"], ["weather", "Météo"], ["clock", "Horloge"], ["backup", "Sauvegarde"]];
     const body = h("div", { class: "sheet-body" },
       S.tab === "tiles" ? tabTiles() : S.tab === "pages" ? tabPages() : S.tab === "look" ? tabLook() :
-        S.tab === "clock" ? tabClock() : tabBackup());
+        S.tab === "clock" ? tabClock() : S.tab === "weather" ? tabWeather() : tabBackup());
     const sheet = h("div", { class: "sheet" },
       h("div", { class: "sheet-head" },
         h("b", { class: "title" }, "Paramètres"),
@@ -613,6 +619,44 @@
         h("div", { class: "chips", style: { marginTop: "8px" } }, ex.map(k =>
           h("button", { class: "chip", onclick: () => { t.keys = k; if (!t.label || t.label === TYPES.hotkey.label) t.label = k; rerender(); } }, k)))),
         "Touches : ctrl, shift, alt, win, a–z, 0–9, f1–f24, esc, enter, tab, space, delete, home, end, up, down, left, right, printscreen…"));
+    } else if (t.type === "clock") {
+      specific.push(field("Style", seg([["digital", "Numérique"], ["analog", "Analogique"], ["date", "Calendrier"]],
+        t.style || "digital", v => { t.style = v; rerender(); }), "En numérique, un appui ouvre l'horloge plein écran."));
+    } else if (t.type === "stat") {
+      specific.push(field("Mesure", seg([["cpu", "Processeur"], ["ram", "Mémoire"], ["disk", "Disque"], ["net", "Réseau"], ["pcbattery", "Batterie PC"]],
+        t.metric || "cpu", v => {
+          const names = { cpu: "Processeur", ram: "Mémoire", disk: "Disque", net: "Réseau", pcbattery: "Batterie PC" };
+          if (!t.label || Object.values(names).indexOf(t.label) >= 0) t.label = names[v];
+          t.metric = v; rerender();
+        }), "Mesuré sur le PC chaque seconde (module psutil)."));
+    } else if (t.type === "timer") {
+      const num = (key, min) => {
+        const i = h("input", { type: "number", min: String(min), max: "600", step: "1", value: t[key] });
+        i.addEventListener("change", () => { t[key] = Math.max(min, parseFloat(i.value) || min); rerender(); });
+        return i;
+      };
+      specific.push(field("Durée (minutes)", h("div", {}, num("minutes", 1),
+        h("div", { class: "chips", style: { marginTop: "8px" } }, [1, 5, 10, 15, 25, 45, 60].map(m =>
+          h("button", { class: "chip", onclick: () => { t.minutes = m; rerender(); } }, m + " min"))))));
+      specific.push(field("Pause Pomodoro (minutes)", num("breakMinutes", 0),
+        "0 = minuteur simple. Sinon le minuteur enchaîne travail et pause, avec un signal sonore. Toucher : démarrer / pause · appui long : remise à zéro."));
+    } else if (t.type === "countdown") {
+      const d = h("input", { type: "date", value: t.date || "" });
+      d.addEventListener("change", () => { t.date = d.value; rerender(); });
+      specific.push(field("Date de l'événement", d, "Affiche « J-12 », puis « Jour J »."));
+    } else if (t.type === "note") {
+      const ta = h("textarea", { maxlength: "600", placeholder: "Ton texte…" });
+      ta.value = t.text || "";
+      ta.addEventListener("input", () => { t.text = ta.value; refreshPreview(); });
+      specific.push(field("Texte de la note", ta));
+    } else if (t.type === "weather" || t.type === "temp") {
+      specific.push(field("Ville", h("button", { class: "appcur", onclick: () => { S.tab = "weather"; renderSettings(); } },
+        svg("globe"), h("b", {}, D().weather ? D().weather.name : "Paris"), h("span", { class: "spacer" }), "Changer"),
+        t.type === "weather" ? "Taille conseillée : 2×2 pour avoir les prévisions des 5 prochains jours." : null));
+    } else if (t.type === "stopwatch" || t.type === "counter") {
+      specific.push(h("div", { class: "hint" }, "Toucher : " + (t.type === "counter" ? "+1" : "démarrer / arrêter") + " · appui long : remise à zéro."));
+    } else if (t.type === "battery") {
+      specific.push(h("div", { class: "hint" }, "Niveau de batterie du téléphone ou de la tablette qui affiche le deck (si le navigateur le permet)."));
     } else if (t.type === "page") {
       const sel = h("select", { onchange: e => { t.target = +e.target.value; refreshPreview(); } },
         D().pages.map((p, i) => h("option", { value: i }, (i + 1) + ". " + p.name)));
@@ -625,13 +669,14 @@
 
     return h("div", {},
       h("div", { class: "card" }, h("h3", {}, "Action"), field("Type de bouton", typeSel), specific, field("Libellé", label)),
-      t.type === "empty" || t.type === "clock" ? null : h("div", { class: "card" }, h("h3", {}, "Icône"), iconEditor(t)),
+      t.type === "empty" || t.type === "clock" || W.isWidget(t) ? null : h("div", { class: "card" }, h("h3", {}, "Icône"), iconEditor(t)),
       t.type === "empty" ? null : h("div", { class: "card" }, h("h3", {}, "Couleurs"),
         field("Fond", colorPicker(t.bg, (c, live) => { t.bg = c; live ? refreshPreview() : rerender(); }, true, "Couleur du thème")),
         field("Texte et icône", colorPicker(t.fg, (c, live) => { t.fg = c; live ? refreshPreview() : rerender(); }, true, "Automatique"))),
       h("div", { class: "card" }, h("h3", {}, "Position et taille"),
         field("Largeur (en cases)", seg(Array.from({ length: page.cols }, (_, i) => [i + 1, String(i + 1)]), t.span || 1,
           v => { t.span = v; rerender(); })),
+        field("Hauteur (en cases)", seg([[1, "1"], [2, "2"], [3, "3"], [4, "4"]], t.rows || 1, v => { t.rows = v; rerender(); })),
         h("div", { class: "row" },
           h("button", { class: "btn sm", onclick: () => move(t, -1), disabled: idx === 0 }, svg("arrow-left"), "Avant"),
           h("button", { class: "btn sm", onclick: () => move(t, 1), disabled: idx === page.tiles.length - 1 }, "Après", svg("arrow-right")),
@@ -644,6 +689,13 @@
     const oldApp = t.app && t.app.name;
     t.type = type;
     delete t.app; delete t.path; delete t.url; delete t.keys; delete t.target;
+    delete t.style; delete t.metric; delete t.minutes; delete t.breakMinutes; delete t.date; delete t.text;
+    if (type === "clock") t.style = "digital";
+    if (type === "stat") t.metric = "cpu";
+    if (type === "timer") { t.minutes = 25; t.breakMinutes = 0; }
+    if (type === "countdown") { const d = new Date(Date.now() + 7 * 86400000); t.date = d.toISOString().slice(0, 10); }
+    if (type === "note") t.text = "";
+    if (type === "weather") { t.span = Math.min(2, curPage().cols); t.rows = 2; }
     if (type === "app") t.app = { id: "", name: "" };
     if (type === "file") t.path = "";
     if (type === "url") t.url = "";
@@ -862,13 +914,11 @@
             }, p.label, h("span", { class: "dots" }, h("i", { style: { background: p.tile } }), h("i", { style: { background: p.accent } })));
           }))),
         h("div", { class: "card" }, h("h3", {}, "Couleurs"),
-          colorRow("Fond", th, "bg1"),
-          (() => {
-            const c = h("input", { type: "checkbox", checked: th.bgStyle === "gradient" });
-            c.addEventListener("change", () => { th.bgStyle = c.checked ? "gradient" : "solid"; live(); });
-            return h("label", { class: "toggle" }, h("span", {}, "Fond en dégradé"), c);
-          })(),
-          colorRow("Deuxième couleur du dégradé", th, "bg2"),
+          field("Fond d'écran", seg([["solid", "Uni"], ["gradient", "Dégradé"], ["image", "Image"]], th.bgStyle,
+            v => { th.bgStyle = v; renderSettings(); })),
+          th.bgStyle === "image" ? bgImageEditor(th, live) : null,
+          colorRow(th.bgStyle === "gradient" ? "Couleur 1 du dégradé" : "Couleur de fond", th, "bg1"),
+          th.bgStyle === "gradient" ? colorRow("Couleur 2 du dégradé", th, "bg2") : null,
           colorRow("Boutons", th, "tile"),
           colorRow("Texte", th, "text"),
           colorRow("Accent (sélection, volume, muet)", th, "accent"),
@@ -891,6 +941,76 @@
           toggle("Plein écran au premier toucher", th, "fullscreenOnTap"),
           toggle("Vibration à l'appui", th, "haptic"),
           rangeField("Pas du volume (+/−)", D(), "volume_step", 1, 20, 1, " %"))));
+  }
+
+  function bgImageEditor(th, live) {
+    const file = h("input", { type: "file", accept: "image/*", style: { display: "none" } });
+    file.addEventListener("change", async () => {
+      if (!file.files[0]) return;
+      try { th.bgImage = await fileToBackground(file.files[0]); th.preset = "perso"; renderSettings(); }
+      catch (e) { toast("Image illisible"); }
+    });
+    return h("div", { class: "field" },
+      h("div", { class: "row" },
+        th.bgImage ? h("img", { class: "bgthumb", src: th.bgImage }) : null,
+        h("button", { class: "btn", onclick: () => file.click() }, svg("image"), th.bgImage ? "Changer d'image" : "Choisir une image"),
+        th.bgImage ? h("button", { class: "btn sm danger", onclick: () => { th.bgImage = ""; renderSettings(); } }, svg("trash")) : null, file),
+      rangeField("Assombrir l'image", th, "bgDim", 0, .85, .05, "%", live));
+  }
+  function fileToBackground(f) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onerror = reject;
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const max = 1600, r = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL("image/jpeg", .82));
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(f);
+    });
+  }
+
+  // ---------- onglet Météo ----------
+  function tabWeather() {
+    const w = D().weather = D().weather || { name: "Paris", country: "France", lat: 48.8566, lon: 2.3522, unit: "celsius" };
+    const results = h("div", { class: "applist" });
+    const input = h("input", { type: "search", placeholder: "Nom de ta ville (ex. Lyon, Marseille, Bruxelles…)" });
+    async function search() {
+      const q = input.value.trim();
+      if (q.length < 2) return;
+      results.innerHTML = ""; results.append(h("div", { class: "hint" }, "Recherche…"));
+      try {
+        const list = await api("/api/geocode?q=" + encodeURIComponent(q));
+        results.innerHTML = "";
+        if (!list.length) results.append(h("div", { class: "hint" }, "Aucune ville trouvée."));
+        list.forEach(p => results.append(h("button", { class: "placerow", onclick: () => {
+          Object.assign(w, { name: p.name, country: p.country, lat: p.lat, lon: p.lon });
+          toast("Ville choisie : " + p.name + " (pense à Enregistrer)"); renderSettings();
+        } }, svg("globe"), h("div", {}, h("b", {}, p.name), h("br"), h("small", {}, [p.admin, p.country].filter(Boolean).join(", "))))));
+      } catch (e) { results.innerHTML = ""; results.append(h("div", { class: "hint" }, e.message)); }
+    }
+    input.addEventListener("keydown", e => { if (e.key === "Enter") search(); });
+    const cur = W.DATA.weather;
+    return h("div", { style: { maxWidth: "680px" } },
+      h("div", { class: "card" }, h("h3", {}, "Ville"),
+        h("div", { class: "appcur", style: { marginBottom: "10px" } },
+          h("span", { html: cur && cur.ok ? W.wxIcon(cur.current.code, cur.current.is_day) : svgIcon("globe"), style: { width: "36px", height: "36px", display: "block" } }),
+          h("div", {}, h("b", {}, w.name), h("br"), h("small", { style: { color: "#8d94a8" } },
+            (w.country ? w.country + " · " : "") + Number(w.lat).toFixed(2) + ", " + Number(w.lon).toFixed(2)))),
+        h("div", { class: "row" }, h("div", { style: { flex: "1" } }, input), h("button", { class: "btn primary", onclick: search }, svg("search"), "Chercher")),
+        results),
+      h("div", { class: "card" }, h("h3", {}, "Unité"),
+        seg([["celsius", "°C Celsius"], ["fahrenheit", "°F Fahrenheit"]], w.unit, v => { w.unit = v; renderSettings(); })),
+      h("div", { class: "card" }, h("h3", {}, "Widgets disponibles"),
+        h("div", { class: "hint" }, "Météo (1×1 : temps actuel · 2×1 : + min/max · 2×2 : + ressenti, humidité, vent, soleil et prévisions 5 jours), Température extérieure, Stats du PC, Minuteur / Pomodoro, Chronomètre, Compte à rebours, Compteur, Note, Batterie, Horloge analogique ou calendrier."),
+        h("div", { class: "hint" }, "Ajoute-les depuis l'onglet Boutons → Type de bouton → groupe « Widgets ». Météo : Open-Meteo, gratuit et sans compte, actualisée toutes les 10 minutes.")));
   }
 
   // ---------- onglet Horloge ----------
@@ -957,7 +1077,6 @@
           renderSettings(); toast("Apparence réinitialisée (pense à Enregistrer)");
         } }, "Remettre l'apparence par défaut")),
       h("div", { class: "card" }, h("h3", {}, "Infos"),
-        h("div", { class: "hint" }, "Le code PIN se change dans le fichier config.json sur le PC (clé « pin »), puis relance du script."),
         h("div", { class: "hint" }, "Les réglages sont enregistrés sur le PC : tous les écrans connectés se mettent à jour.")));
   }
 
@@ -980,9 +1099,12 @@
     }
     document.body.classList.remove("loading");
     renderDeck();
+    window.deckToast = toast;
+    W.loadWeather(true).then(updateLive);
+    setInterval(() => W.loadWeather(false).then(updateLive), 5 * 60000);
     poll();
     setInterval(poll, 1000);
-    setInterval(tick, 1000);
+    setInterval(tick, 500);
   }
   boot();
 })();
