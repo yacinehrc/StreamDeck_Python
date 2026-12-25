@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Y-LAB Monitor</title>
+<style>
+@font-face{font-family:Rubik;src:url(rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#ece7f3,#1c1726);--panel:light-dark(#fffdff,#2a2337);--raise:light-dark(#f1ecf7,#372f47);--line:light-dark(#d9d0e4,#453b58);
+--ink:light-dark(#241c33,#f6f2fb);--soft:light-dark(#645a75,#b8aeca);--track:light-dark(#e2daec,#40364f);--act:light-dark(#5a35b8,#d9c8ff);--act-ink:light-dark(#fff,#241a3a);
+--ok:light-dark(#14784f,#69dca4);--warn:light-dark(#a04f00,#ffb45c);--bad:light-dark(#c2261d,#ff7f6e);
+--p1:light-dark(#6d6380,#d5cde2);--p2:light-dark(#c42f67,#ff93b4);--p3:light-dark(#1b70b8,#7cc6ff);--p4:light-dark(#7446cf,#bfa2ff);--p5:light-dark(#0e7d5d,#74e0b8);--c:var(--act)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:22px 20px 70px}header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+h1{font-size:25px;font-weight:700;margin:0;letter-spacing:-.01em}h2{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:0;font-weight:650;letter-spacing:-.015em;overflow-wrap:anywhere}h3{font-size:18px;margin:0 0 14px;font-weight:600}
+.soft{color:var(--soft)}.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:.88em}.live{margin-left:auto;color:var(--soft);font-size:14px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;flex:none;background:var(--ok)}.dot.off{background:none;border:2px solid var(--soft)}.dot.bad{background:var(--bad)}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* baie : switch, câbles, appareils */
+.rack{position:relative;margin-bottom:26px}
+.sw{position:relative;z-index:2;width:min(100%,680px);margin:0 auto;background:linear-gradient(#4a4257,#2b2536 14%,#1f1a29 86%,#15111c);border-radius:14px;padding:16px 20px 18px;color:#f3eefb;display:grid;grid-template-columns:128px 1fr;gap:18px;align-items:center;box-shadow:0 14px 30px #0005,inset 0 1px 0 #ffffff2e}
+.sw .id{background:none;border:0;text-align:left;padding:6px;border-radius:8px;line-height:1.35}.sw .id b{display:block;font-size:17px;font-weight:600}.sw .id span{font-size:13px;color:#bdb3cd}.sw .id:hover{background:#ffffff14}
+.jacks{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:10px}
+.jk{background:none;border:0;padding:0;border-radius:9px;color:#d9d0e6;font-size:13px;display:block;text-align:center}
+.jk .h{display:block;position:relative;height:54px;border-radius:7px;background:#0a080e;border:2px solid #5a5069;transition:border-color .15s,transform .15s}.jk:hover .h{border-color:#fff;transform:translateY(-2px)}
+.jk .h::before{content:"";position:absolute;top:5px;left:25%;right:25%;height:8px;background:repeating-linear-gradient(90deg,#d8b65f 0 2px,#0a080e 2px 5px)}
+.jk .pl{position:absolute;left:21%;right:21%;top:17px;bottom:-2px;border-radius:4px 4px 0 0;background:var(--c)}.jk .pl::after{content:"";position:absolute;left:32%;right:32%;top:5px;height:13px;border-radius:3px;background:#0003}
+.led{position:absolute;top:5px;left:5px;width:7px;height:7px;border-radius:2px;background:#3b3347}.led.g{background:#5fe39b;box-shadow:0 0 7px #5fe39b}.led.a{background:#ffb45c}
+.jk small{display:block;margin-bottom:4px;font-size:13px}
+#cab{position:absolute;left:0;top:0;width:100%;height:100%;z-index:3;pointer-events:none;overflow:visible}#cab path{fill:none;stroke-linecap:round}
+#cab .fl{stroke:#fff;stroke-width:3;stroke-dasharray:2 26;opacity:.85;animation:fl linear infinite}@keyframes fl{to{stroke-dashoffset:-280}}
+.cards{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:12px;margin-top:84px;position:relative;z-index:2}
+.dc{position:relative;background:var(--panel);border-radius:16px;padding:16px 14px 14px;border:0;border-top:6px solid var(--c);text-align:left;width:100%;height:100%;display:flex;flex-direction:column;align-items:flex-start;transition:transform .15s}button.dc:hover{transform:translateY(-3px)}
+.dc.no{background:none;border:2px dashed var(--line);border-top-width:2px;color:var(--soft)}.dc.sel{box-shadow:0 0 0 3px var(--c)}
+.dc .n{display:block;font-weight:600;font-size:16.5px;line-height:1.25;margin:10px 0 3px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.dc .d{display:block;font-size:14px;color:var(--soft)}
+.dc svg.i{width:30px;height:30px;color:var(--c)}.dc.no svg.i{color:var(--soft)}
+.slot{position:relative}.pen{position:absolute;top:14px;right:8px;width:40px;height:40px;border-radius:10px;border:0;background:none;color:var(--soft);display:grid;place-items:center;z-index:3}.pen:hover{background:var(--raise);color:var(--ink)}.pen svg.i{width:19px;height:19px}
+.dc .mini{display:grid;width:100%;gap:7px;margin-top:11px}.mini span{display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center;font-size:13px;color:var(--soft)}.mini .bar{margin:0;height:6px}
+.note{border-radius:12px;padding:12px 16px;margin:0 0 18px;background:var(--panel);border:1px solid var(--warn)}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 24px}nav button{background:none;border:0;border-radius:999px;padding:9px 16px;display:flex;align-items:center;gap:8px;max-width:270px;color:var(--soft);min-height:44px}nav svg.i{width:19px;height:19px}
+nav button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}nav button:hover{background:var(--panel);color:var(--ink)}nav button[aria-current=true]{background:var(--act);color:var(--act-ink);font-weight:600}nav .away{opacity:.62}
+.hero{display:flex;gap:20px;align-items:center;flex-wrap:wrap;margin-bottom:22px}.hero>div:nth-child(2){flex:1 1 300px}.hero p{margin:7px 0 0;color:var(--soft)}
+.badge{width:84px;height:84px;border-radius:22px;background:var(--c);color:light-dark(#fff,#1c1726);display:grid;place-items:center;flex:none}.badge svg.i{width:46px;height:46px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.btn{background:var(--raise);border:0;border-radius:11px;padding:10px 18px;min-height:44px;font-weight:500}.btn:hover{filter:brightness(1.12)}.btn.go{background:var(--act);color:var(--act-ink);font-weight:600}.btn.del{color:var(--bad)}
+.panel{background:var(--panel);border-radius:18px;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 10px;background:var(--panel);border-radius:18px;padding:22px 14px;margin-bottom:14px}
+.ga{text-align:center}.ga svg{width:150px;height:118px;display:block;margin:0 auto -4px}.ga .v{font-size:25px;font-weight:650;fill:var(--ink);text-anchor:middle}.ga b{display:block;font-weight:600}.ga span{display:block;font-size:14px;color:var(--soft);padding:0 6px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;background:light-dark(#dccff5,#46356d);border-radius:18px;padding:22px 24px;margin-bottom:14px}.sum b{display:block;font-size:36px;line-height:1.1;font-weight:650;letter-spacing:-.02em}.sum span{font-size:14.5px;color:light-dark(#4b3f63,#d9cdf0)}
+.bar{height:8px;border-radius:5px;background:var(--track);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;border-radius:5px;background:var(--c);transition:width .6s}.bar i.warn{background:var(--warn)}.bar i.bad{background:var(--bad)}
+.row{padding:11px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0;padding-top:0}.row>div:first-child{display:flex;justify-content:space-between;gap:12px}.row b{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}.row>div:first-child>span:first-child{overflow-wrap:anywhere}
+.warn-t{color:var(--warn)}.bad-t{color:var(--bad)}
+.cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}.core{text-align:center;font-size:13px;color:var(--soft)}.core .c{height:64px;background:var(--track);border-radius:8px;display:flex;align-items:flex-end;overflow:hidden;margin-bottom:4px}.core .c i{width:100%;background:var(--c);transition:height .6s}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th{font-weight:500;color:var(--soft);font-size:14px;text-align:left}th,td{padding:11px 18px 11px 0;border-top:1px solid var(--line);white-space:nowrap}thead th{border-top:0;padding-top:0}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.link{background:none;border:0;padding:4px 0;font-weight:600;display:inline-flex;align-items:center;gap:10px}.link:hover{text-decoration:underline;text-underline-offset:4px}.link svg.i{color:var(--c)}
+.range{display:flex;gap:4px;justify-content:flex-end;margin-bottom:12px}.range button{background:none;border:0;border-radius:9px;padding:7px 12px;font-size:14px;color:var(--soft)}.range button[aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:600}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:26px}.chart{position:relative}.chart svg{display:block;width:100%;height:130px;overflow:visible}.chart text{fill:var(--soft);font-size:12px}.chart .t{display:flex;justify-content:space-between;margin-bottom:8px}.chart .ar{stroke-width:2.5}
+.tip{position:absolute;top:22px;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:4px 9px;font-size:13px;white-space:nowrap;display:none}
+pre{background:var(--raise);border-radius:11px;padding:13px 15px;margin:7px 0 16px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}.empty{color:var(--soft);margin:0}
+.ev{display:grid;grid-template-columns:112px 1fr;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.ev:first-of-type{border-top:0}label.chk{display:flex;gap:10px;margin-top:16px;align-items:flex-start}label.chk input{width:19px;height:19px;accent-color:var(--act);margin-top:2px;flex:none}
+input[type=text],input[type=password]{background:var(--bg);border:2px solid var(--line);border-radius:11px;padding:10px 13px;flex:1;width:100%;min-height:46px}input:focus{border-color:var(--act);outline:0}
+dialog{border:0;border-radius:22px;padding:0;background:var(--panel);color:var(--ink);width:min(500px,calc(100vw - 28px));max-height:calc(100vh - 40px);box-shadow:0 30px 80px #000a}dialog::backdrop{background:#120d1bb8}
+dialog form{padding:24px;border-top:8px solid var(--c)}dialog h2{font-size:26px;margin-bottom:4px}dialog p{margin:0 0 16px;color:var(--soft)}dialog label{display:block;font-weight:500;margin-bottom:6px}
+.dv{margin-bottom:18px}.dv+.dv{border-top:1px solid var(--line);padding-top:16px}.dv .f{margin:7px 0 0;font-size:14px;color:var(--soft)}
+.ics{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.ics button{width:46px;height:46px;border-radius:12px;border:2px solid transparent;background:var(--raise);display:grid;place-items:center;color:var(--soft)}.ics button[aria-pressed=true]{border-color:var(--c);color:var(--ink)}
+.li{list-style:none;margin:16px 0 0;padding:14px 0 0;border-top:1px solid var(--line);display:grid;gap:7px;font-size:15px}.li li{display:flex;justify-content:space-between;gap:12px}.li li>span{overflow-wrap:anywhere}.li b{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}.li b.soft{font-weight:400}
+.mc{border-top:6px solid var(--c)}.mc .top{display:flex;gap:12px;align-items:center;margin-bottom:16px}.mc .top svg.i{width:32px;height:32px;color:var(--c)}.mc .top .link{font-size:20px;padding:0;text-align:left}.mc .top b{margin-left:auto;white-space:nowrap}.mc .m{margin-top:13px}.mc .m>div:first-child{display:flex;justify-content:space-between;gap:10px}.mc .m b{font-weight:600;font-variant-numeric:tabular-nums}
+.sec{font-size:22px;margin:28px 0 14px}.sum .bar{background:light-dark(#fff8,#ffffff24)}.sum .bar i{background:light-dark(#5a35b8,#d9c8ff)}.sum .bar i.warn{background:var(--warn)}.sum .bar i.bad{background:var(--bad)}
+.elec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px}.elec .big{font-size:52px;font-weight:650;line-height:1;letter-spacing:-.03em}.elec dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:18px 0}.elec dt{color:var(--soft)}.elec dd{margin:0;font-weight:600;text-align:right}
+.stack{display:flex;gap:2px;height:22px;border-radius:7px;overflow:hidden;margin-bottom:14px}.stack i{background:var(--c);min-width:3px}.key{display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);margin-right:9px}@media(max-width:820px){.elec{grid-template-columns:1fr}}
+#pops{position:fixed;right:20px;bottom:20px;display:flex;flex-direction:column;gap:12px;width:min(400px,calc(100vw - 40px));z-index:9;max-height:calc(100vh - 40px);overflow:auto}
+.pop{background:var(--panel);border-top:8px solid var(--c);border-radius:20px;padding:20px;box-shadow:0 18px 60px #0009;animation:in .35s cubic-bezier(.2,.9,.3,1)}@keyframes in{from{transform:translateY(30px);opacity:0}}
+.pop h4{margin:0;font-size:21px;font-weight:650}.pop dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:12px 0 15px}.pop dt{color:var(--soft)}.pop dd{margin:0;overflow-wrap:anywhere}.pop form{display:flex;gap:8px}
+#login{max-width:350px;margin:18vh auto 0;padding:0 20px}#login form{display:grid;gap:12px}#login p{margin:0}[hidden]{display:none!important}
+@media(max-width:820px){#cab{display:none}.cards{grid-template-columns:1fr;margin-top:14px;gap:8px}.dc{border-top:0;border-left:7px solid var(--c);display:grid;grid-template-columns:30px 1fr;column-gap:14px;padding:12px 54px 12px 14px;align-items:center}.dc.no{border-width:2px}.dc svg.i{grid-row:1/3}.dc .n{margin:0}.dc .d,.dc .mini{grid-column:2}.pen{top:6px}.sw{grid-template-columns:1fr;gap:8px;padding:12px 14px 14px}.jacks{gap:6px}.wrap{padding:14px 14px 70px}.ev{grid-template-columns:92px 1fr}.badge{width:62px;height:62px;border-radius:17px}.badge svg.i{width:34px;height:34px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="login" hidden><h1 style="margin-bottom:16px">Y-LAB Monitor</h1><form><input type="password" aria-label="Mot de passe" placeholder="Mot de passe" autocomplete="current-password" required><button class="btn go">Se connecter</button><p class="bad-t" role="alert"></p></form></div>
+<div class="wrap" id="app" hidden>
+<header><h1>Y-LAB Monitor</h1><span class="live" id="live"></span></header>
+<div id="warn"></div><section class="rack" id="rack" aria-label="Switch et appareils branchés"><svg id="cab" aria-hidden="true"></svg><div class="sw" id="sw"></div><div class="cards" id="cards"></div></section>
+<nav id="nav" aria-label="Appareils"></nav><main id="main"></main>
+</div><dialog id="ed" aria-labelledby="edt"></dialog><div id="pops" aria-live="assertive"></div>
+<script>
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let S=null,sel=location.hash.slice(1)||'all',range=3600,es=null,skew=0,hist=null,histKey='';
+const nf=(v,d=1)=>v.toLocaleString('fr-FR',{maximumFractionDigits:d});
+const bytes=(b,dec)=>{const k=dec?1000:1024,u=['o','Ko','Mo','Go','To'];let i=0;while(b>=k&&i<4){b/=k;i++}return nf(b>=100?Math.floor(b):b,i>3?2:b<10&&i>2?1:0)+' '+u[i]};
+const size=b=>bytes(b),ram=b=>bytes(b);
+const kbps=k=>k>=1000?nf(k/1000)+' Mbit/s':nf(k,0)+' kbit/s';
+const link=m=>m>=1000?nf(m/1000)+' Gbit/s':m+' Mbit/s';
+const dur=s=>{s=Math.max(0,Math.floor(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return d?`${d} j ${h} h`:h?`${h} h ${m} min`:m?`${m} min`:`${s} s`};
+const ago=t=>{const s=S.now-t;return s<60?"à l'instant":'il y a '+dur(s)};
+const when=t=>new Date(t*1000).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const lvl=(v,w,b)=>v>=b?'bad':v>=w?'warn':'';
+const tlvl=t=>/disque|ssd/i.test(t.comp)?(/nvme/i.test(t.comp)?lvl(t.c,65,75):lvl(t.c,50,60)):lvl(t.c,75,90);
+const bar=(p,c='')=>`<div class="bar"><i class="${c}" style="width:${Math.min(100,Math.max(0,p||0)).toFixed(1)}%"></i></div>`;
+const tcls=l=>l?l+'-t':'';
+const word=l=>l==='bad'?' (critique)':l==='warn'?' (élevé)':'';
+async function api(u,b){const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});if(r.status===401&&u!=='/api/login'){showLogin();throw 0}return r}
+
+function showLogin(){es&&es.close();es=null;$('#app').hidden=true;$('#login').hidden=false;$('#pops').innerHTML='';$('#login input').focus()}
+$('#login form').onsubmit=async e=>{e.preventDefault();const i=$('#login input'),r=await api('/api/login',{password:i.value}),d=await r.json();
+ $('#login p').textContent=d.error||'';if(r.ok){i.value='';$('#login').hidden=true;start()}};
+let lastMsg=0;
+function start(){es&&es.close();es=new EventSource('/api/events');
+ es.onmessage=e=>{S=JSON.parse(e.data);lastMsg=Date.now();$('#app').hidden=false;$('#login').hidden=true;render()};
+ es.onerror=async()=>{if(es&&es.readyState===2){es=null;try{const r=await fetch('/api/history?id=0');if(r.status===401)return showLogin()}catch{}setTimeout(start,4000)}}}
+setInterval(()=>{if(!S||!$('#live'))return;const s=(Date.now()-lastMsg)/1000;$('#live').innerHTML=s>25?'<span class="dot bad"></span>Serveur injoignable depuis '+dur(s):'<span class="dot ok"></span>En direct'},1000);
+
+const dev=m=>S.devices.find(d=>d.mac===m);
+const onPort=p=>S.devices.filter(d=>d.present&&d.port===p);
+const portOf=p=>S.switch?.ports.find(x=>x.port===p);
+const isUp=p=>portOf(p)?.uplink;
+const mach=d=>d&&d.machine?S.machines[d.machine]:null;
+const wired=d=>d.wired||(d.port&&!isUp(d.port));
+const primary=()=>S.devices.filter(d=>d.machine||wired(d)).sort((a,b)=>(!!b.machine-!!a.machine)||a.first-b.first);
+const pm=p=>(S.portMeta||{})[p]||{};
+const pc=p=>`var(--p${(p-1)%5+1})`,col=d=>pc(wired(d)&&(d.port||d.lastPort)||1);
+const IC={mini:['Mini-PC','<rect x="3" y="7" width="18" height="10" rx="2.5"/><path d="M7 12h5M17 12h.01M6 17v2M18 17v2"/>'],tour:['PC tour','<rect x="6" y="2.5" width="12" height="19" rx="2"/><circle cx="12" cy="14.5" r="3.2"/><path d="M9 6h6"/>'],portable:['Portable','<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M2.5 19h19l-2-4h-15z"/>'],serveur:['Serveur','<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.500h.01M7 16.500h.01M11 7.500h6M11 16.500h6"/>'],disque:['Stockage','<rect x="5" y="2.500" width="14" height="19" rx="2"/><circle cx="12" cy="10" r="4"/><path d="M12 10l3 6.500"/>'],box:['Box','<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 16.500h.01M11 16.500h.01M8 9.500a5.500 5.500 0 018 0M5.500 6.800a9.200 9.200 0 0113 0"/>'],tel:['Téléphone','<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M11 18.500h2"/>'],tv:['TV','<rect x="2.500" y="4" width="19" height="13" rx="2"/><path d="M8 21h8"/>'],autre:['Autre','<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/>'],switch:['Switch','<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11v2M10 11v2M14 11v2M18 11v2"/>'],pen:['','<path d="M4 20l1-4L16.500 4.500l3 3L8 19z"/>'],lab:['','<rect x="3.500" y="3.500" width="7" height="7" rx="2"/><rect x="13.500" y="3.500" width="7" height="7" rx="2"/><rect x="3.500" y="13.500" width="7" height="7" rx="2"/><rect x="13.500" y="13.500" width="7" height="7" rx="2"/>']};
+const ic=k=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${(IC[k]||IC.autre)[1]}</svg>`;
+const eur=v=>v.toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:v<10?2:0,minimumFractionDigits:v<10?2:0});
+const wt=w=>nf(w,w<10?1:0)+' W',kwh=w=>w<100?nf(w,w<10?1:0)+' Wh':nf(w/1000,w<1e4?2:1)+' kWh';
+const mW=d=>S.power.items[d.machine||d.mac];
+// Températures regroupées par composant : une ligne par disque, le maximum pour le reste
+function comps(r){const o=[],mx=k=>{const l=r.temps.filter(t=>t.comp===k&&!t.disk);return l.length?l.reduce((a,b)=>b.c>a.c?b:a):null};
+ const cpu=r.temps.filter(t=>/processeur|ryzen|intel|cpu|core/i.test(t.comp)).reduce((a,b)=>!a||b.c>a.c?b:a,null);o.push({k:'Processeur',t:cpu});o.push({k:'RAM',t:mx('RAM')});
+ r.gpu.forEach(g=>o.push({k:'Carte graphique',t:g.c?{comp:'Carte graphique',c:g.c}:null}));
+ const n={};r.disks.forEach(d=>n[d.model]=(n[d.model]||0)+1);const i={};
+ r.disks.forEach(d=>{i[d.model]=(i[d.model]||0)+1;o.push({k:d.model+(n[d.model]>1?` n° ${i[d.model]}`:''),t:d.c?{comp:d.kind==='NVMe'?'SSD NVMe':'Disque',c:d.c}:null,z:d.sleep,s:size(d.size)})});return o}
+const tline=x=>`<li><span>${esc(x.k)}${x.s?` <span class="soft">${x.s}</span>`:''}</span><b class="${x.t?tcls(tlvl(x.t)):'soft'}">${x.t?nf(x.t.c,0)+' °C'+word(tlvl(x.t)):x.z?'en veille':'pas de sonde'}</b></li>`;
+const icon=d=>{if(d.icon&&IC[d.icon])return d.icon;const m=mach(d);return m?(m.report.agent==='windows'?'tour':'mini'):d.random?'tel':'autre'};
+function go(id){sel=id;history.replaceState(0,'','#'+id);histKey='';render();}
+
+const fsum=r=>[r.fs.reduce((a,f)=>a+f.used,0),r.fs.reduce((a,f)=>a+f.total,0)];
+
+// Ce qui est au bout de chaque port
+function end(p){const l=p.uplink?[]:onPort(p.port),k=!l.length&&!p.uplink&&p.up&&S.lastOnPort[p.port]?dev(S.lastOnPort[p.port]):null,d=l[0]||k,m=pm(p.port);
+ if(p.uplink)return{n:m.name||'Box et réseau',i:m.icon||'box',s:`${onPort(p.port).length} appareils derrière`,on:1};
+ if(d)return{n:(!d.name&&!d.machine&&m.name)||d.label,i:!d.icon&&m.icon?m.icon:icon(d),d,s:l.length>1?`+ ${l.length-1} autre${l.length>2?'s':''}`:k?'En veille ou éteint':d.ip||'IP en cours de recherche',on:!k};
+ if(p.up)return{n:m.name||(p.mbps<=10?'Machine en veille ?':'Identification…'),i:m.icon||'autre',s:p.mbps<=10?'Lien 10 Mbit/s, pas encore identifiée':'Câble branché',on:0};
+ return{n:m.name||'Libre',i:m.icon||'autre',s:!p.enabled?'Port désactivé':m.name?'Rien de branché':'Branche un appareil',free:1}}
+const portWho=p=>end(p).n;
+
+function render(){
+ const err=S.switchError,sw=S.switch;$('#warn').innerHTML=err?`<p class="note"><b>Switch non lu :</b> ${esc(err)}. ${S.switchSeen?'Dernière lecture '+ago(S.switchSeen)+'.':'Lance <span class="mono">sudo ylab-setup</span> sur le serveur.'}</p>`:'';
+ $('#rack').style.setProperty('--n',sw?sw.ports.length:1);const cur=dev(sel);
+ put($('#sw'),`<button class="id" data-go="switch"><b>${esc(sw?sw.model:'Switch')}</b><span>${esc(sw?.ip||S.switchIp)}<br>${sw?`${sw.ports.filter(p=>p.up).length} ports sur ${sw.ports.length}`:'Pas encore lu'}</span></button>`+(sw?`<div class="jacks">${sw.ports.map(p=>`<button class="jk" data-port="${p.port}" style="--c:${pc(p.port)}" aria-label="Port ${p.port}, ${esc(portWho(p))}. Modifier le nom" title="Modifier : ${esc(portWho(p))}"><small>${p.port}</small><span class="h"><i class="led ${p.up?(p.mbps>=1000?'g':'a'):''}"></i>${p.up?'<i class="pl"></i>':''}</span></button>`).join('')}</div>`:'<span>Les ports apparaîtront après la première lecture.</span>'));
+ put($('#cards'),sw?sw.ports.map(p=>{const e=end(p),r=e.d&&mach(e.d)?.online?mach(e.d).report:null,hot=r&&Math.max(...r.temps.map(t=>t.c),0),rp=r&&100*r.mem.used/r.mem.total;
+  return`<div class="slot" style="--c:${pc(p.port)}"><button class="dc ${e.free?'no':''} ${e.d&&e.d.mac===sel?'sel':''}" ${e.d?`data-go="${e.d.mac}"`:e.free||!p.uplink?`data-port="${p.port}"`:'data-go="switch"'}>${ic(e.i)}<span class="n">${esc(e.n)}</span><span class="d">${esc(e.s)}</span>${p.up&&e.on?(r?`<span class="mini"><span>CPU${bar(r.cpu.pct)}${nf(r.cpu.pct,0)} %</span><span>RAM${bar(rp)}${nf(rp,0)} %</span>${fsum(r)[1]?`<span>Disq.${bar(100*fsum(r)[0]/fsum(r)[1])}${nf(100*fsum(r)[0]/fsum(r)[1],0)} %</span>`:''}${hot?`<span>Temp${bar(hot)}${nf(hot,0)} °C</span>`:''}</span>`:`<span class="d">↓ ${kbps(p.to_kbps)}<br>↑ ${kbps(p.from_kbps)}</span>`):''}</button><button class="pen" data-port="${p.port}" aria-label="Modifier le nom, port ${p.port}">${ic('pen')}</button></div>`}).join(''):'');
+ cables();
+ put($('#nav'),[['all','Vue d’ensemble','lab',1],['switch','Switch','switch',1],...primary().map(d=>[d.mac,d.label,icon(d),d.present])].map(([i,n,k,on])=>`<button data-go="${i}" class="${on?'':'away'}" aria-current="${sel===i}" ${on?'':'title="Hors ligne"'}>${ic(k)}<span>${esc(n)}</span></button>`).join(''));
+ if(sel!=='all'&&sel!=='switch'&&!cur){sel='all';histKey=''}
+ (sel==='all'?viewAll:sel==='switch'?viewSwitch:viewDev)(cur);pops()}
+let cabKey='';
+function cables(){const R=$('#rack').getBoundingClientRect(),sw=S.switch,svg=$('#cab');if(!sw||innerWidth<=820){svg.innerHTML='';cabKey='';return}
+ const J=[...document.querySelectorAll('.jk .h')],K=[...document.querySelectorAll('.dc')];
+ const sp=p=>{const v=Math.max(p.to_kbps,p.from_kbps);return p.up&&v>1?Math.max(2,14-3*Math.log10(v)).toFixed(0):0};
+ const k=Math.round(R.width)+'|'+sw.ports.map(p=>+p.up+':'+sp(p)).join();if(k===cabKey)return;cabKey=k;
+ svg.innerHTML=sw.ports.map((p,i)=>{if(!p.up)return'';const a=J[i].getBoundingClientRect(),b=K[i].getBoundingClientRect(),x=a.left+a.width/2-R.left,y=a.bottom-R.top-4,X=b.left+b.width/2-R.left,Y=b.top-R.top+4,q=`M${x} ${y}C${x} ${y+92} ${X} ${Y-84} ${X} ${Y}`,s=sp(p);
+  return`<path d="${q}" stroke="#0005" stroke-width="12" transform="translate(0 4)"/><path d="${q}" style="stroke:${pc(p.port)}" stroke-width="10" ${p.mbps<=10?'opacity=".55"':''}/>${s?`<path class="fl" d="${q}" style="animation-duration:${s}s"/>`:''}`}).join('')}
+document.fonts?.ready.then(()=>{cabKey='';S&&cables()});
+// Ne touche au DOM que si le contenu change : garde le focus et la sélection.
+function put(el,html){if(el._h===html)return;const f=document.activeElement,k=el.contains(f)&&(f.dataset.go?`[data-go="${f.dataset.go}"]`:f.dataset.port?`[data-port="${f.dataset.port}"]`:f.id?'#'+f.id:'');el.innerHTML=html;el._h=html;if(k)el.querySelector(k)?.focus()}
+function shell(key,parts){const m=$('#main');if(m._k!==key){m._k=key;m.innerHTML=parts.map(p=>`<div id="${p}"></div>`).join('')}}
+
+// Fenêtre de modification : ouverte depuis un port ou un appareil
+const alertIn=(b,t)=>{let p=b.querySelector('.er');if(!p){p=document.createElement('p');p.className='er bad-t';p.setAttribute('role','alert');b.querySelector('.acts').before(p)}p.textContent=t};
+function edit(port,mac){const p=port&&portOf(port),e=p&&end(p),one=mac?[dev(mac)]:p.uplink?onPort(port):onPort(port).length?onPort(port):e.d?[e.d]:[],box=$('#ed');
+ const T=(id,label,v,i,ph,f,w,wp)=>`<div class="dv" data-id="${id}" data-icon="${i||''}"><label for="n${id}">${label}</label><input type="text" id="n${id}" maxlength="40" value="${esc(v)}" placeholder="${esc(ph)}" autocomplete="off">${f?`<p class="f">${f}</p>`:''}<div class="ics" role="group" aria-label="Icône">${['mini','tour','portable','serveur','disque','box','tel','tv','autre'].map(k=>`<button type="button" data-ic="${k}" aria-pressed="${i===k}" title="${IC[k][0]}" aria-label="${IC[k][0]}">${ic(k)}</button>`).join('')}</div>${f&&one.length===1?`<label for="w${id}" style="margin-top:14px">Consommation à la prise, en watts</label><input type="text" inputmode="decimal" id="w${id}" class="w" value="${esc(w??'')}" placeholder="${esc(wp||'Non comptée')}"><p class="f">Mets la mesure de ton wattmètre. Vide : ${wp?'valeur estimée':'cet appareil n’est pas compté'}.</p>`:''}</div>`;
+ const m=port?pm(port):{},list=one.map(d=>T(d.mac,one.length>1?esc(d.label):'Nom de l’appareil',d.name||(one.length===1&&!p?.uplink&&m.name)||'',d.icon||(one.length===1&&m.icon)||icon(d),d.label,`IP <span class="mono">${esc(d.ip||'inconnue')}</span>, MAC <span class="mono">${d.mac}</span>${d.vendor?', '+esc(d.vendor):''}`,d.watts,mach(d)?.online&&d.watts==null&&mW(d)?wt(mW(d).w)+' (estimation)':mach(d)?'Estimation automatique':'')).join('');
+ box.style.setProperty('--c',p?pc(port):col(one[0]));
+ box.innerHTML=`<form><h2 id="edt">${p?'Port '+port:'Modifier l’appareil'}</h2><p>${p?(p.up?link(p.mbps):'Aucun câble actif')+(p.uplink?', '+one.length+' appareils derrière la box':''):place(one[0])}</p>${p&&p.uplink?T('p'+port,'Nom de ce branchement',m.name||'',m.icon||'box','Box et réseau'):''}${list||(p.uplink?'':T('p'+port,p.up?'Nom de la machine branchée ici':'Nom à réserver pour ce port',m.name||'',m.icon||'autre',p.up?'Par exemple HP EliteDesk':'Par exemple Lenovo M700',p.up?'Son adresse est encore inconnue, car elle semble éteinte. Ce nom s’affiche en attendant, puis te sera proposé quand elle démarrera.':'Ce nom te sera proposé quand un appareil sera branché ici.'))}
+ <div class="acts"><button class="btn go">Enregistrer</button><button type="button" class="btn" data-x>Annuler</button>${one.length===1&&!p?.uplink?`<button type="button" class="btn" data-see="${one[0].mac}">Voir ses mesures</button>`:''}</div></form>`;
+ box.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const js=[...box.querySelectorAll('.dv')].map(v=>{const id=v.dataset.id,name=v.querySelector('input').value.trim(),icon=v.dataset.icon||null;if(v.querySelector('input').value===v.querySelector('input').defaultValue&&!v.dataset.ch&&one.length!==1)return;return id[0]==='p'?['/api/port',{port:id.slice(1),name,icon}]:['/api/device',{mac:id,name,icon,...(v.querySelector('.w')?{watts:v.querySelector('.w').value.trim().replace(',','.')}:{})}]}).filter(Boolean);for(const j of js){const q=await api(...j);if(!q.ok){alertIn(box,(await q.json()).error);return}}box.close()};
+ box.onclick=ev=>{const b=ev.target.closest('button');if(ev.target===box||b?.hasAttribute('data-x'))box.close();else if(b?.dataset.ic){const v=b.closest('.dv');v.dataset.icon=b.dataset.ic;v.dataset.ch=1;v.querySelectorAll('[data-ic]').forEach(q=>q.setAttribute('aria-pressed',q===b))}else if(b?.dataset.see){box.close();go(b.dataset.see);$('#main').scrollIntoView({behavior:'smooth'})}};
+ box.showModal();const i=box.querySelector('input');i?.focus();i?.select()}
+
+function settings(){const b=$('#ed'),E=S.power;b.style.setProperty('--c','var(--act)');
+ b.innerHTML=`<form><h2 id="edt">Électricité</h2><p>Utilise le prix de ta facture si tu n’es pas au Tarif Bleu Base.</p><div class="dv"><label for="pk">Prix du kWh, en euros TTC</label><input type="text" inputmode="decimal" id="pk" value="${nf(E.price,4)}"><p class="f">Tarif Bleu Base, 3 ou 6 kVA, depuis le 1er août 2026 : 0,2001 €</p></div><div class="dv"><label for="ps">Consommation du switch, en watts</label><input type="text" inputmode="decimal" id="ps" value="${nf(E.switchWatts)}"></div><div class="acts"><button class="btn go">Enregistrer</button><button type="button" class="btn" data-x>Annuler</button></div></form>`;
+ b.querySelector('form').onsubmit=async e=>{e.preventDefault();const q=await api('/api/settings',{price:$('#pk').value,switchWatts:$('#ps').value});if(q.ok)b.close();else alertIn(b,(await q.json()).error)};
+ b.onclick=e=>{if(e.target===b||e.target.closest('[data-x]'))b.close()};b.showModal();$('#pk').select()}
+function viewAll(){shell('all',['a1','a4','a5','a2','a3']);
+ const M=Object.entries(S.machines),on=M.filter(([,m])=>m.online),sum=(l,f)=>l.reduce((a,[,m])=>a+f(m.report),0);
+ const rt=sum(M,r=>r.mem.total),ro=sum(on,r=>r.mem.total),ru=sum(on,r=>r.mem.used),st=sum(M,r=>r.disks.reduce((a,d)=>a+d.size,0)),nd=sum(M,r=>r.disks.length),fu=sum(M,r=>fsum(r)[0]),ft=sum(M,r=>fsum(r)[1]);
+ const th=sum(on,r=>r.cpu.cores.length),cp=th?sum(on,r=>r.cpu.pct*r.cpu.cores.length)/th:0,hot=on.flatMap(([i,m])=>m.report.temps.map(t=>({...t,m:dev(i)?.label}))).sort((a,b)=>b.c-a.c)[0];
+ const t=(v,k,s,p,l)=>`<div><b>${v}</b>${k}<br><span>${s}</span>${p==null?'':bar(p,l)}</div>`,pr=ro?100*ru/ro:0,pf=ft?100*fu/ft:0;
+ put($('#a1'),`<div class="sum">${M.length?t(ram(rt),'de RAM au total',`${ram(ru)} utilisés, soit ${nf(pr,0)} %`,pr,lvl(pr,85,95))+t(size(st),'de stockage au total',`${size(fu)} utilisés, soit ${nf(pf,0)} % · ${nd} disque${nd>1?'s':''}`,pf,lvl(pf,80,90))+t(on.length?nf(cp,0)+' %':'–','de processeur utilisé',`${th} threads sur ${on.length} machine${on.length>1?'s':''} en ligne`,cp,lvl(cp,85,95))+t(hot?nf(hot.c,0)+' °C':'–','point le plus chaud',hot?esc(`${hot.comp}, ${hot.m}`):'aucune sonde lue',hot?hot.c:0,hot?tlvl(hot):''):`<div style="grid-column:1/-1"><b style="font-size:24px">Aucune machine mesurée pour l’instant</b><span>La somme de la RAM, du stockage et du processeur s’affiche dès qu’un agent est installé sur une machine.</span></div>`}</div>`);
+ const card=d=>{const m=mach(d),r=m?.report;if(!r)return`<div class="panel mc" style="--c:${col(d)}"><div class="top">${ic(icon(d))}<button class="link" data-go="${d.mac}">${esc(d.label)}</button></div><p class="soft" style="margin:0 0 14px">Branché, mais sans agent : RAM, stockage et températures inconnus.</p><button class="btn go" data-go="${d.mac}">Installer l’agent</button></div>`;
+  const rp=100*r.mem.used/r.mem.total,[u,f]=fsum(r),ds=r.disks.reduce((a,x)=>a+x.size,0),w=m.online&&mW(d),L=(k,v,s,p,l)=>`<div class="m"><div><span>${k} <span class="soft">${s}</span></span><b class="${tcls(l)}">${v}</b></div>${bar(p,l)}</div>`;
+  return`<div class="panel mc" style="--c:${col(d)}"><div class="top">${ic(icon(d))}<button class="link" data-go="${d.mac}">${esc(d.label)}</button><b class="${m.online?'':'soft'}">${m.online?(w?wt(w.w):''):'hors ligne'}</b></div>${m.online?'':`<p class="soft" style="margin:0">Dernières mesures, ${ago(m.last)}</p>`}${L('Processeur',nf(r.cpu.pct,0)+' %',r.cpu.cores.length+' threads',r.cpu.pct,lvl(r.cpu.pct,85,95))}${L('RAM',nf(rp,0)+' %',`${ram(r.mem.used)} sur ${ram(r.mem.total)}`,rp,lvl(rp,85,95))}${L('Stockage',f?nf(100*u/f,0)+' %':'–',f?`${size(u)} sur ${size(f)}`:'aucun volume lisible',f?100*u/f:0,lvl(100*u/f,80,90))}${ds>f*1.15?`<p class="soft" style="margin:6px 0 0;font-size:14px">${size(ds)} de disques en tout, dont une partie non montée</p>`:''}<ul class="li">${comps(r).map(tline).join('')}</ul></div>`};
+ const MC=primary().filter(d=>d.machine||(d.present&&wired(d)));
+ put($('#a4'),MC.length?`<h3 class="sec">Machines</h3><div class="grid" style="align-items:start">${MC.map(card).join('')}</div>`:'');
+ const E=S.power,it=Object.entries(E.items).sort((a,b)=>b[1].w-a[1].w),nm=i=>i==='switch'?'Switch '+(S.switch?.model||''):dev(i)?.label||i,cl=i=>i==='switch'?'var(--soft)':col(dev(i)||{}),miss=S.devices.filter(d=>d.present&&!mW(d)).length;
+ if(!$('#ec'))$('#a5').innerHTML='<h3 class="sec">Électricité</h3><div class="panel" style="margin-bottom:14px;--c:var(--act)"><div class="elec"><div id="ec"></div><div><div id="eb"></div><div class="charts" id="charts"></div></div></div></div>';
+ put($('#ec'),`<div class="big">${wt(E.total)}</div><p class="soft" style="margin:8px 0 0">consommés en ce moment</p><dl><dt>Aujourd’hui</dt><dd>${kwh(E.today)}, ${eur(E.today/1000*E.price)}</dd><dt>Ce mois-ci</dt><dd>${kwh(E.month)}, ${eur(E.month/1000*E.price)}</dd><dt>À ce rythme, par mois</dt><dd>${eur(E.total*.73*E.price)}</dd><dt>À ce rythme, par an</dt><dd>${eur(E.total*8.76*E.price)}</dd></dl><p class="soft" style="margin:0 0 12px;font-size:14.5px">${nf(E.price,4)} € le kWh${E.defaultPrice?', Tarif Bleu EDF Base, valable partout en France':''}. Abonnement non compté.</p><button class="btn" data-set>Régler le tarif</button>`);
+ put($('#eb'),it.length?`<div class="stack">${it.map(([i,p])=>`<i style="--c:${cl(i)};flex:${Math.max(p.w,.1)}"></i>`).join('')}</div>${it.map(([i,p])=>`<div class="row" style="--c:${cl(i)}"><div><span><span class="key"></span>${esc(nm(i))} <span class="soft">${p.kind}${p.chip!=null&&p.kind!=='saisie'?`, dont ${wt(p.chip)} mesurés`:''}</span></span><b>${wt(p.w)}</b></div></div>`).join('')}${miss?`<p class="soft" style="margin:12px 0 18px;font-size:14.5px">${miss} appareil${miss>1?'s':''} non compté${miss>1?'s':''}, faute de mesure. Clique sur « Modifier » dans la liste pour indiquer ses watts.</p>`:''}`:'<p class="empty">Aucun appareil allumé à compter pour l’instant.</p>');
+ loadHist('total',1);
+ const rows=S.devices.slice().sort((a,b)=>(b.present-a.present)||(!!b.machine-!!a.machine)||(wired(b)?1:0)-(wired(a)?1:0)||a.label.localeCompare(b.label));
+ put($('#a2'),`<div class="panel" style="margin-bottom:14px"><h3>Appareils du réseau</h3><div class="scroll"><table><thead><tr><th>Appareil</th><th>Connexion</th><th>Adresse IP</th><th class="n">CPU</th><th class="n">RAM</th><th class="n">Temp. max</th><th>Vu</th><th></th></tr></thead><tbody>${rows.map(d=>{const m=mach(d),r=m&&m.online?m.report:null,t=r&&r.temps.slice().sort((a,b)=>b.c-a.c)[0];
+  return`<tr style="--c:${col(d)}"><td><button class="link" data-go="${d.mac}">${ic(icon(d))}${esc(d.label)}</button></td><td>${place(d)}</td><td class="mono">${esc(d.ip||'–')}</td><td class="n">${r?nf(r.cpu.pct,0)+' %':'–'}</td><td class="n">${r?nf(100*r.mem.used/r.mem.total,0)+' %':'–'}</td><td class="n ${t?tcls(tlvl(t)):''}">${t?nf(t.c,0)+' °C':'–'}</td><td><span class="dot ${d.present?'':'off'}"></span>${d.present?'en ligne':ago(d.last)}</td><td><button class="link soft" data-ren="${d.mac}" aria-label="Modifier ${esc(d.label)}">Modifier</button></td></tr>`}).join('')||'<tr><td colspan="8" class="soft">Aucun appareil vu pour le moment.</td></tr>'}</tbody></table></div>
+ <label class="chk"><input type="checkbox" id="nu" ${S.notifyUplink?'checked':''}><span>M’alerter aussi pour les appareils qui passent par la box (téléphones, TV, Wi-Fi)</span></label></div>`);
+ put($('#a3'),`<div class="panel"><h3>Journal</h3>${S.events.slice(0,15).map(e=>`<div class="ev"><span class="soft">${when(e.ts)}</span><span>${esc(e.text)}</span></div>`).join('')||'<p class="empty">Rien à signaler.</p>'}</div>`)}
+const place=d=>d.present&&d.port?(isUp(d.port)?'Par la box':`Port ${esc(d.port)}`):d.present?'Réseau':d.wired&&d.lastPort?`Port ${esc(d.lastPort)} (avant)`:'–';
+
+function viewSwitch(){shell('switch',['s1','s2','s3']);const s=S.switch;
+ if(!s){put($('#s1'),'<div class="panel"><p class="empty">Le switch n’a pas encore été lu.</p></div>');put($('#s2'),'');put($('#s3'),'');return}
+ put($('#s1'),`<div class="hero" style="--c:var(--p1)"><span class="badge">${ic('switch')}</span><div><h2>${esc(s.model)}</h2><p>Allumé depuis ${dur(s.uptime)}, firmware ${esc(s.firmware)}</p></div></div>`);
+ put($('#s2'),`<div class="panel" style="margin-bottom:12px"><h3>Ports</h3><div class="scroll"><table><thead><tr><th>Port</th><th>Appareil</th><th>Lien</th><th class="n">Reçoit</th><th class="n">Envoie</th><th class="n">Total reçu</th><th class="n">Total envoyé</th><th class="n">Erreurs</th></tr></thead><tbody>${s.ports.map(p=>`<tr><td>${p.port}</td><td>${esc(portWho(p))}</td><td>${p.up?link(p.mbps):'–'}</td><td class="n">${p.up?kbps(p.to_kbps):'–'}</td><td class="n">${p.up?kbps(p.from_kbps):'–'}</td><td class="n">${size(p.to_bytes)}</td><td class="n">${size(p.from_bytes)}</td><td class="n ${p.errors?'warn-t':''}">${nf(p.errors,0)}</td></tr>`).join('')}</tbody></table></div><p class="soft" style="margin:12px 0 0">« Reçoit » et « envoie » sont vus du côté de l’appareil. Un lien à 10 Mbit/s sans adresse indique souvent une machine éteinte qui attend un réveil à distance.</p></div>`);
+ put($('#s3'),`<div class="panel"><h3>Adresses MAC vues par le switch</h3><div class="scroll"><table><thead><tr><th>Port</th><th>Appareil</th><th>MAC</th><th>IP</th><th>Fabricant</th></tr></thead><tbody>${s.macs.slice().sort((a,b)=>a.port-b.port).map(m=>{const d=S.devices.find(x=>x.mac===m.mac||S.machines[x.machine]?.report.macs.includes(m.mac));return`<tr><td>${esc(m.port)}</td><td>${d?`<button class="link" data-go="${d.mac}">${esc(d.label)}</button>`:'–'}</td><td class="mono">${m.mac}</td><td class="mono">${esc(d?.ip||'–')}</td><td>${esc(d?.vendor||(d?.random?'adresse aléatoire':'–'))}</td></tr>`}).join('')}</tbody></table></div></div>`)}
+
+const gauge=(k,v,s,p,l)=>{const L=235.6,q=Math.min(100,Math.max(0,p||0));return`<div class="ga"><svg viewBox="0 0 150 118" aria-hidden="true"><path d="M28.200 95.500A55 55 0 11121.800 95.500" pathLength="${L}" fill="none" stroke="var(--track)" stroke-width="13" stroke-linecap="round"/>${q?`<path d="M28.200 95.500A55 55 0 11121.800 95.500" pathLength="${L}" fill="none" stroke="var(--${l||'c'})" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(L*q/100).toFixed(1)} 999"/>`:''}<text class="v" x="75" y="76">${v}</text></svg><b>${k}</b><span class="${tcls(l)}">${s}</span></div>`};
+function viewDev(d){const m=mach(d);shell('d'+d.mac+!!m,['d1','d2','d3','d4']);const r=m?.report;$('#main').style.setProperty('--c',col(d));
+ put($('#d1'),`<div class="hero"><span class="badge">${ic(icon(d))}</span><div><h2>${esc(d.label)}</h2><p><span class="dot ${d.present?'':'off'}"></span>${d.present?'En ligne':'Hors ligne, vu '+ago(d.last)}${m?.online?`, allumé depuis ${dur(r.uptime)}`:''}. ${place(d)}</p><p>${r?esc([r.os,r.cpu.model].filter(Boolean).join(', '))+'<br>':d.vendor||d.random?esc(d.vendor||'Adresse MAC aléatoire, souvent un téléphone')+'<br>':''}IP <span class="mono">${esc(d.ip||'inconnue')}</span>, MAC <span class="mono">${d.mac}</span></p></div><div class="acts"><button class="btn go" data-ren="${d.mac}">Modifier le nom</button>${m?.online?'':`<button class="btn del" data-del="${d.mac}">Oublier</button>`}</div></div>`);
+ if(!r){const u=/^(localhost|127\.)/.test(location.hostname)?S.url:location.origin,p=d.present&&d.port&&!isUp(d.port)&&portOf(d.port);
+  put($('#d2'),p?`<div class="sum"><div><b>${link(p.mbps)}</b>vitesse du lien</div><div><b>${kbps(p.to_kbps)}</b>reçus</div><div><b>${kbps(p.from_kbps)}</b>envoyés</div></div>`:'');put($('#d3'),'');
+  return put($('#d4'),`<div class="panel"><h3>Afficher sa RAM, son stockage et ses températures</h3><p style="margin-top:0">Ces mesures demandent un petit programme, l’agent, installé sur la machine. Copie la commande qui correspond à son système.</p>Debian ou Proxmox<pre class="mono">curl -fsSL ${esc(u)}/install.sh | sudo bash -s -- ${esc(u)} ${esc(S.token)}</pre>Windows, dans PowerShell en administrateur<pre class="mono">&amp; ([scriptblock]::Create((irm ${esc(u)}/install.ps1))) -Server ${esc(u)} -Token ${esc(S.token)}</pre></div>`)}
+ const rp=100*r.mem.used/r.mem.total,ft=r.fs.reduce((a,f)=>a+f.total,0),fu=r.fs.reduce((a,f)=>a+f.used,0),ds=r.disks.reduce((a,x)=>a+x.size,0),hot=r.temps.slice().sort((a,b)=>b.c-a.c)[0],fp=ft?100*fu/ft:0;
+ const w=m.online?mW(d):null;
+ put($('#d2'),(m.online?'':`<p class="note">Machine hors ligne : voici ses dernières mesures, prises ${ago(m.last)}.</p>`)+`<div class="gauges">${gauge('Processeur',nf(r.cpu.pct,0)+' %',r.cpu.cores.length+' threads',r.cpu.pct,lvl(r.cpu.pct,85,95))}${gauge('RAM',nf(rp,0)+' %',`${ram(r.mem.used)} sur ${ram(r.mem.total)}`,rp,lvl(rp,85,95))}${gauge('Stockage',ft?nf(fp,0)+' %':'–',ft?`${size(fu)} sur ${size(ds||ft)}`:size(ds),fp,lvl(fp,80,90))}${gauge('Température max',hot?nf(hot.c,0)+' °C':'–',hot?esc(hot.comp)+word(tlvl(hot)):'aucune sonde trouvée',hot?hot.c:0,hot?tlvl(hot):'')}${w?gauge('Électricité',wt(w.w),`${w.kind}, ${eur(w.w*8.76*S.power.price)} par an à ce rythme`,100*w.w/(r.gpu.length||r.agent==='windows'?300:65)):''}</div>`);
+ if(!$('#charts'))$('#d3').innerHTML=`<div class="panel" style="margin-bottom:14px"><div class="range"><h3 style="margin:5px auto 0 0">Historique</h3>${[[3600,'1 h'],[21600,'6 h'],[86400,'24 h'],[604800,'7 j'],[1209600,'14 j']].map(x=>`<button data-range="${x[0]}" aria-pressed="${range===x[0]}">${x[1]}</button>`).join('')}</div><div class="charts" id="charts"></div></div>`;
+ loadHist(d.machine);
+ const P=(t,b)=>`<div class="panel"><h3>${t}</h3>${b}</div>`,R=(a,b)=>`<div class="row"><div><span>${a}</span><b>${b}</b></div></div>`;
+ const temps=r.temps.map(t=>`<div class="row"><div><span>${esc(t.comp)}${t.name&&t.name!==t.comp?` <span class="soft">${esc(t.name)}</span>`:''}</span><b class="${tcls(tlvl(t))}">${nf(t.c)} °C${word(tlvl(t))}</b></div>${bar(t.c,tlvl(t))}</div>`).join('')+(r.fans||[]).map(f=>R(`Ventilateur <span class="soft">${esc(f.name)}</span>`,nf(f.rpm,0)+' tr/min')).join('');
+ put($('#d4'),`<div class="grid">${P('Températures',(temps||'<p class="empty">Aucune sonde lue sur cette machine.</p>')+(r.agent==='windows'&&!r.lhm?'<p class="soft" style="margin:12px 0 0">Processeur et RAM sans température : relance la commande d’installation Windows et réponds O à la question sur les capteurs.</p>':''))}
+ ${P('Stockage',r.disks.map(x=>R(`${esc(x.model)} <span class="soft">${esc([x.kind,x.usb?'USB':''].filter(Boolean).join(', '))}</span>`,size(x.size)+(x.c?`, ${nf(x.c,0)} °C`:x.sleep?', en veille':''))).join('')+r.fs.map(f=>{const p=100*f.used/f.total;return`<div class="row"><div><span class="mono">${esc(f.mount)} <span class="soft">${esc(f.label||f.fs)}</span></span><b class="${tcls(lvl(p,80,90))}">${size(f.used)} / ${size(f.total)}</b></div>${bar(p,lvl(p,80,90))}</div>`}).join(''))}
+ ${P('Cœurs du processeur',`<div class="cores">${r.cpu.cores.map(c=>`<div class="core"><div class="c"><i style="height:${c}%"></i></div>${nf(c,0)} %</div>`).join('')}</div>${r.cpu.load.length?`<p class="soft" style="margin:12px 0 0">Charge moyenne : ${r.cpu.load.map(x=>nf(x,2)).join(' / ')} (1, 5 et 15 min)</p>`:''}`)}
+ ${P('Réseau',R('Carte',esc(r.net.iface))+R('Lien',r.net.mbps?link(r.net.mbps):'–')+R('Reçoit',kbps(r.net.rx/125))+R('Envoie',kbps(r.net.tx/125)))}
+ ${r.gpu.length?P('Carte graphique',r.gpu.map(g=>`<div class="row"><div><span>${esc(g.name)}</span><b>${nf(g.pct||0,0)} %</b></div>${bar(g.pct)}</div><div class="row"><div><span>Mémoire vidéo</span><b>${ram(g.mem_used)} / ${ram(g.mem_total)}</b></div>${bar(100*g.mem_used/(g.mem_total||1))}</div>${g.watts?R('Consommation',nf(g.watts)+' W'):''}`).join('')):''}
+ ${r.containers.length?P('Conteneurs et VM Incus',r.containers.map(c=>R(`<span class="dot ${c.status==='Running'?'':'off'}"></span>${esc(c.name)} <span class="soft">${esc(c.type)}</span>`,c.status==='Running'?ram(c.mem):'arrêté')).join('')):''}</div>`)}
+
+async function loadHist(id,only){const k=id+range+Math.floor(Date.now()/(range<=3600?1e4:6e4));if(k===histKey)return;histKey=k;
+ try{const r=await api('/api/history?id='+encodeURIComponent(id)+'&s='+(only?3600:range)),h=await r.json();if(only)h.span=3600;if(histKey!==k||!$('#charts'))return;
+ if($('#charts').querySelector('.tip[style*="block"]'))return;
+ $('#charts').innerHTML='';(only?[['Consommation totale, dernière heure','W',4,0]]:[['Processeur','%',1,100],['RAM','%',2,100],['Température max','°C',3,0],['Puissance du processeur seul','W',4,0]]).filter(c=>h.rows.some(r=>r[c[2]]!=null)).map(c=>{const e=document.createElement('div');e.className='chart';$('#charts').append(e);return[e,c]}).forEach(([e,c])=>chart(e,h,...c));if(!h.rows.length&&!only)$('#charts').innerHTML='<p class="empty">Pas encore de mesures sur cette période.</p>'}catch{}}
+function chart(el,h,title,unit,ix,max){const W=400,H=130,L=30,B=18,rg=h.span||range,t1=h.now,t0=t1-rg,pts=h.rows.filter(r=>r[ix]!=null&&r[0]>=t0);if(!pts.length)return;
+ const top=max||Math.max(unit==='°C'?80:5,Math.ceil(Math.max(...pts.map(p=>p[ix]))*1.15/5)*5),x=t=>L+(W-L)*(t-t0)/rg,y=v=>6+(H-B-6)*(1-v/top);
+ let d='',prev=0;const gap=Math.max(50,h.step*2.5);pts.forEach((p,i)=>{d+=(i&&p[0]-prev<gap?'L':'M')+x(p[0]).toFixed(1)+' '+y(p[ix]).toFixed(1)+(pts.length===1||(pts[i+1]&&pts[i+1][0]-p[0]>=gap&&(!i||p[0]-prev>=gap))?'h.1':'');prev=p[0]});
+ const f=t=>new Date(t*1000).toLocaleString('fr-FR',rg>86400?{day:'2-digit',month:'2-digit'}:{hour:'2-digit',minute:'2-digit'}),last=pts[pts.length-1];
+ el.innerHTML=`<div class="t"><span>${title}</span><b>${nf(last[ix])} ${unit}</b></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${title}, dernière valeur ${nf(last[ix])} ${unit}">${[0,.5,1].map(k=>`<line x1="${L}" x2="${W}" y1="${y(top*k)}" y2="${y(top*k)}" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`).join('')}<path class="ar" d="${d}" fill="none" stroke="var(--c)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><line class="x" y1="6" y2="${H-B}" stroke="var(--soft)" vector-effect="non-scaling-stroke" visibility="hidden"/></svg><div class="tip"></div>`;
+ const svg=el.querySelector('svg'),w=svg.clientWidth||W;svg.setAttribute('viewBox',`0 0 ${w} ${H}`);
+ // Recalcule à la largeur réelle pour ne pas déformer le texte.
+ const sx=v=>L+(v-L)*(w-L)/(W-L);svg.querySelector('path').setAttribute('d',d.replace(/([ML])([\d.]+) /g,(_,c,v)=>c+sx(+v).toFixed(1)+' '));svg.querySelectorAll('line:not(.x)').forEach(l=>l.setAttribute('x2',w));
+ const tx=(px,py,s,a)=>{const t=document.createElementNS('http://www.w3.org/2000/svg','text');t.setAttribute('x',px);t.setAttribute('y',py);t.setAttribute('text-anchor',a);t.textContent=s;svg.append(t)};
+ [0,.5,1].forEach(k=>tx(L-6,y(top*k)+4,nf(top*k,top<20?1:0),'end'));tx(L,H-2,f(t0),'start');tx(w,H-2,f(t1),'end');
+ const tip=el.querySelector('.tip'),cur=svg.querySelector('.x');
+ svg.onpointermove=e=>{const b=svg.getBoundingClientRect(),t=t0+rg*(e.clientX-b.left-L)/(w-L);let n=pts[0];for(const p of pts)if(Math.abs(p[0]-t)<Math.abs(n[0]-t))n=p;const X=sx(x(n[0]));cur.setAttribute('x1',X);cur.setAttribute('x2',X);cur.setAttribute('visibility','visible');tip.style.display='block';tip.textContent=`${rg>86400?when(n[0]):f(n[0])} : ${nf(n[ix])} ${unit}`;tip.style.left=Math.min(Math.max(0,X-50),w-tip.offsetWidth)+'px'};
+ svg.onpointerleave=()=>{tip.style.display='none';cur.setAttribute('visibility','hidden')}}
+
+function pops(){const box=$('#pops'),want=S.devices.filter(d=>!d.acked);
+ box.querySelectorAll('.pop').forEach(p=>want.some(d=>d.mac===p.dataset.mac)||p.remove());
+ for(const d of want){let p=box.querySelector(`[data-mac="${d.mac}"]`);
+  if(!p){p=document.createElement('div');p.className='pop';p.dataset.mac=d.mac;p.style.setProperty('--c',col(d));p.setAttribute('role','alertdialog');p.setAttribute('aria-label','Nouvel appareil détecté');
+   p.innerHTML='<h4>Nouvel appareil détecté</h4><dl></dl><form><input type="text" maxlength="40" aria-label="Nom de l’appareil" placeholder="Donne-lui un nom"><button class="btn go">OK</button></form>';
+   const m=d.port?pm(d.port):{};if(m.name&&!isUp(d.port))p.querySelector('input').value=m.name;
+   p.querySelector('form').onsubmit=async e=>{e.preventDefault();const n=p.querySelector('input').value.trim();p.remove();title();await api('/api/device',n?{mac:d.mac,name:n,icon:m.icon||d.icon}:{mac:d.mac});go(d.mac)};box.append(p)}
+  const sp=d.port&&portOf(d.port);
+  put(p.querySelector('dl'),[['Appareil',d.label],['Branchement',d.port?(isUp(d.port)?'Par la box':`Port ${d.port}${sp?.up?', '+link(sp.mbps):''}`):'Réseau'],['Adresse IP',d.ip||'recherche en cours'],['MAC',d.mac],...(d.vendor?[['Fabricant',d.vendor]]:[])].map(x=>`<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join(''))}
+ title()}
+function title(){const n=document.querySelectorAll('.pop').length;document.title=(n?`(${n}) Nouvel appareil, `:'')+'Y-LAB Monitor'}
+
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.closest('dialog'))return;const x=b.dataset;
+ if(x.port)edit(x.port);
+ else if(x.go)go(x.go);
+ else if(x.set!==undefined)settings();
+ else if(x.ren)edit(null,x.ren);
+ else if(x.range){range=+x.range;histKey='';document.querySelectorAll('[data-range]').forEach(q=>q.setAttribute('aria-pressed',q===b));render()}
+ else if(x.del){if(!b._ok){b._ok=1;b.textContent='Confirmer : tout effacer';setTimeout(()=>{b._ok=0;b.textContent='Oublier'},4000)}else{await api('/api/forget',{mac:x.del});go('all')}}});
+document.addEventListener('change',e=>{if(e.target.id==='nu')api('/api/settings',{notifyUplink:e.target.checked})});
+let rz;addEventListener('resize',()=>{S&&cables();clearTimeout(rz);rz=setTimeout(()=>{histKey='';S&&render()},300)});
+start();
+</script></body></html>

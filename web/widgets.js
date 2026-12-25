@@ -4,8 +4,8 @@
    ===================================================================== */
 "use strict";
 (function () {
-  const TYPES = ["weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery"];
-  const DATA = { weather: null, stats: null, battery: null };
+  const TYPES = ["weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery", "homelab"];
+  const DATA = { weather: null, stats: null, battery: null, lab: null };
   const timers = {};      // id -> { state: idle|run|pause, phase: work|break, endAt, left }
   const chronos = {};     // id -> { running, startAt, acc }
   const JOURS_C = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
@@ -209,6 +209,61 @@
       `<div class="wsub">${MOIS_C[d.getMonth()]} ${d.getFullYear()}</div></div>`;
   }
 
+  // ------------------------------------------------------------ homelab (Y-LAB Monitor)
+  const PORTC = ["#a79cc0", "#ff7fa6", "#4fb0ff", "#a884ff", "#3ecf9a"];
+  const WARN = "#ffb020", BAD = "#ff5a4d";
+  const portColor = p => PORTC[((+p || 1) - 1) % 5];
+  function octets(b) {
+    const u = ["o", "Ko", "Mo", "Go", "To"]; let i = 0;
+    while (b >= 1024 && i < 4) { b /= 1024; i++; }
+    return (b >= 100 ? Math.floor(b) : i > 3 ? b.toFixed(2) : b < 10 && i > 2 ? b.toFixed(1) : Math.round(b)).toString().replace(".", ",") + " " + u[i];
+  }
+  const nb = (v, d) => v.toFixed(d).replace(".", ",");
+  const pctOf = (a, b) => (b ? Math.round(100 * a / b) : 0);
+  const lvl = (v, hi, crit, base) => (v >= crit ? BAD : v >= hi ? WARN : base);
+  function lbar(name, pct, txt, color) {
+    return `<div class="lb"><span class="ln">${name}</span><span class="lt"><i style="width:${Math.min(100, pct)}%;background:${color}"></i></span><span class="lv">${txt}</span></div>`;
+  }
+  function rLab(t, cfg) {
+    const lab = DATA.lab, accent = cfg.theme.accent, view = t.view || "total", label = esc(t.label);
+    const msg = (a, b) => `<div class="wcol"><div class="wtxt"><b>${a}</b></div>${b ? `<div class="wmini">${b}</div>` : ""}</div>`;
+    if (!lab) return msg(label, "");
+    if (!lab.connected) return msg(label, "Toucher pour connecter le dashboard");
+    if (!lab.data) return msg(label, esc(lab.error || "Chargement…"));
+    const d = lab.data, M = d.machines, on = M.filter(m => m.online), sum = (l, k) => l.reduce((a, m) => a + (m[k] || 0), 0);
+    const stale = lab.error ? `<div class="lerr">Dashboard injoignable, valeurs figées</div>` : "";
+    if (view === "switch") {
+      return `<div class="lsw">${d.ports.map(p => `<div class="lp"><div class="lj ${p.up ? "" : "off"}" style="--c:${portColor(p.port)}">${p.port}</div>` +
+        `<div class="lpn">${esc(p.name)}</div></div>`).join("") || msg(label, esc(d.switchError || "Switch pas encore lu"))}</div>` + (d.switchError && d.ports.length ? `<div class="lerr">Switch non lu</div>` : stale);
+    }
+    if (view === "power") {
+      const p = d.power;
+      return `<div class="wcol"><div class="wbig">${nb(p.watts, p.watts < 10 ? 1 : 0)} W</div><div class="wsub">${label}</div>` +
+        `<div class="wmini">${nb(p.todayWh / 1000 * p.price, 2)} € aujourd'hui</div></div>`;
+    }
+    if (view === "hot") {
+      let h = null;
+      on.forEach(m => m.parts.forEach(q => { if (q[1] != null && (!h || q[1] > h.q[1])) h = { q, m }; }));
+      if (!h) return `<div class="wcol"><div class="wbig">–</div><div class="wsub">${label}</div><div class="wmini">aucune sonde lue</div></div>`;
+      return `<div class="wcol"><div class="wbig" style="color:${lvl(h.q[1], h.q[3], h.q[4], "inherit")}">${Math.round(h.q[1])}°</div><div class="wsub">${label}</div>` +
+        `<div class="wmini">${esc(h.q[0] + ", " + h.m.name)}</div></div>`;
+    }
+    if (!M.length) return msg(label, "Aucune machine mesurée. Installe l'agent sur un PC.");
+    if (view === "machines") {
+      return `<div class="lms">${M.slice(0, Math.max(1, t.span || 1)).map(m => {
+        const rp = pctOf(m.ramUsed, m.ramTotal), dp = pctOf(m.diskUsed, m.diskTotal), c = portColor(m.port);
+        return `<div class="lm ${m.online ? "" : "off"}"><div class="lh" style="--c:${c}"><b>${esc(m.name)}</b><span>${m.online ? (m.watts != null ? nb(m.watts, 0) + " W" : "") : "éteint"}</span></div>` +
+          lbar("CPU", m.cpu, m.cpu + "%", lvl(m.cpu, 85, 95, c)) + lbar("RAM", rp, rp + "%", lvl(rp, 85, 95, c)) + lbar("Disque", dp, m.diskTotal ? dp + "%" : "–", lvl(dp, 80, 90, c)) +
+          `<div class="lts">${m.parts.map(q => `<span><b style="color:${q[1] == null ? "inherit" : lvl(q[1], q[3], q[4], "inherit")}">${q[1] != null ? Math.round(q[1]) + "°" : q[2] ? "veille" : "–"}</b> ${esc(q[0])}</span>`).join("")}</div></div>`;
+      }).join("")}</div>` + (M.length > (t.span || 1) ? `<div class="lerr">+ ${M.length - (t.span || 1)} autre(s) sur le dashboard</div>` : stale);
+    }
+    const ro = sum(on, "ramTotal"), ru = sum(on, "ramUsed"), ft = sum(M, "diskTotal"), fu = sum(M, "diskUsed"), th = sum(on, "threads");
+    const cpu = th ? Math.round(on.reduce((a, m) => a + m.cpu * m.threads, 0) / th) : 0, rp = pctOf(ru, ro), dp = pctOf(fu, ft);
+    return `<div class="lhead"><b>${label}</b><span>${on.length} sur ${M.length} en ligne</span></div><div class="lbig">` +
+      `<div><b>${octets(sum(M, "ramTotal"))}</b><small>de RAM</small></div><div><b>${octets(sum(M, "diskSize"))}</b><small>de stockage, ${sum(M, "disks")} disque${sum(M, "disks") > 1 ? "s" : ""}</small></div></div>` +
+      `<div class="lbars">` + lbar("CPU", cpu, cpu + "%", lvl(cpu, 85, 95, accent)) + lbar("RAM", rp, rp + "%", lvl(rp, 85, 95, accent)) + lbar("Disque", dp, dp + "%", lvl(dp, 80, 90, accent)) + `</div>` + stale;
+  }
+
   function isWidget(t) { return TYPES.indexOf(t.type) >= 0 || (t.type === "clock" && t.style && t.style !== "digital"); }
   function render(el, t, cfg, cols) {
     const size = sizeOf(t, cols);
@@ -223,6 +278,7 @@
       case "countdown": html = rCountdown(t); break;
       case "note": html = rNote(t); break;
       case "counter": html = rCounter(t); break;
+      case "homelab": html = rLab(t, cfg); el.classList.add("lab", "lab-" + (t.view || "total")); break;
       case "battery": html = rBattery(t, cfg); break;
       case "clock": html = t.style === "analog" ? rAnalog(t) : rDate(t); break;
     }

@@ -75,6 +75,7 @@
     counter: { name: "Compteur", icon: "plus", group: "Widgets", label: "Compteur" },
     note: { name: "Note", icon: "file", group: "Widgets", label: "" },
     battery: { name: "Batterie de cet écran", icon: "bolt", group: "Widgets", label: "Batterie" },
+    homelab: { name: "Homelab (machines, switch, électricité)", icon: "chart", group: "Widgets", label: "Homelab" },
     page: { name: "Aller à une page", icon: "arrow-right", group: "Divers", label: "Page" },
     empty: { name: "Case vide", icon: null, group: "Divers", label: "" },
   };
@@ -292,6 +293,12 @@
   }
   function activate(t) {
     if (t.type === "page") return goPage(t.target || 0);
+    if (t.type === "homelab") {
+      const lab = W.DATA.lab;
+      if (!lab || !lab.connected) { openSettings(); S.tab = "lab"; return renderSettings(); }
+      toast("Dashboard ouvert sur le PC");
+      return fire(t);
+    }
     if (W.isWidget(t)) { haptic(); W.tap(t); return updateLive(); }
     if (t.type === "clock") return openBig(false);
     fire(t);
@@ -421,17 +428,43 @@
 
   async function poll() {
     try {
-      const st = await api("/api/state");
+      const cur = S.cfg && S.cfg.pages[S.page];
+      const onLab = !document.hidden && !S.bigOpen && cur && cur.tiles.some(t => t.type === "homelab");
+      const st = await api("/api/state" + (onLab ? "?lab=1" : ""));
       S.offline = false;
       if (!S.volDrag) S.vol = st.volume;
       S.muted = st.muted;
       W.DATA.stats = st.stats || null;
+      W.DATA.lab = st.lab || null;
+      labAlerts();
       if (S.cfg && st.rev !== S.cfg.rev && !S.editing) {
         S.cfg = await api("/api/config");
         renderDeck();
       }
     } catch (e) { S.offline = true; }
     updateLive();
+  }
+
+  // Nouvel appareil sur le switch : fenêtre visible depuis n'importe quelle page
+  const labHidden = {};
+  function labAlerts() {
+    const d = W.DATA.lab && W.DATA.lab.data, news = (d && d.new) || [];
+    const box = $("#labAlert"), n = news.filter(x => !labHidden[x.id])[0];
+    if (box && (!n || box.dataset.id !== n.id)) box.remove();
+    if (!n || S.editing || (box && box.dataset.id === n.id)) return;
+    wake(); if (S.bigOpen && S.bigAuto) closeBig();
+    const name = h("input", { type: "text", maxlength: "40", placeholder: "Donne-lui un nom", "aria-label": "Nom de l'appareil", value: n.hint || "" });
+    const send = async e => {
+      e.preventDefault();
+      labHidden[n.id] = true; el.remove();
+      try { await api("/api/homelab/device", { body: { id: n.id, name: name.value } }); toast("Appareil enregistré ✓"); }
+      catch (err) { toast("Erreur : " + err.message); }
+    };
+    const el = h("form", { id: "labAlert", "data-id": n.id, role: "alertdialog", "aria-label": "Nouvel appareil détecté", onsubmit: send },
+      h("b", {}, "Nouvel appareil détecté"), h("div", { class: "hint" }, n.label + (n.port ? ", port " + n.port : "")), name,
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "submit" }, "Enregistrer"),
+        h("button", { class: "btn", type: "button", onclick: () => { labHidden[n.id] = true; el.remove(); } }, "Plus tard")));
+    document.body.append(el);
   }
 
   function tick() {
@@ -491,10 +524,10 @@
     const prevEditor = $("#editorCol");
     const edScroll = prevEditor ? prevEditor.scrollTop : 0;
     applyTheme(D());
-    const tabs = [["tiles", "Boutons"], ["pages", "Pages"], ["look", "Apparence"], ["weather", "Météo"], ["clock", "Horloge"], ["backup", "Sauvegarde"]];
+    const tabs = [["tiles", "Boutons"], ["pages", "Pages"], ["look", "Apparence"], ["weather", "Météo"], ["clock", "Horloge"], ["lab", "Homelab"], ["backup", "Sauvegarde"]];
     const body = h("div", { class: "sheet-body" },
       S.tab === "tiles" ? tabTiles() : S.tab === "pages" ? tabPages() : S.tab === "look" ? tabLook() :
-        S.tab === "clock" ? tabClock() : S.tab === "weather" ? tabWeather() : tabBackup());
+        S.tab === "clock" ? tabClock() : S.tab === "weather" ? tabWeather() : S.tab === "lab" ? tabLab() : tabBackup());
     const sheet = h("div", { class: "sheet" },
       h("div", { class: "sheet-head" },
         h("b", { class: "title" }, "Paramètres"),
@@ -629,6 +662,13 @@
           if (!t.label || Object.values(names).indexOf(t.label) >= 0) t.label = names[v];
           t.metric = v; rerender();
         }), "Mesuré sur le PC chaque seconde (module psutil)."));
+    } else if (t.type === "homelab") {
+      const views = { total: ["Totaux", "Homelab"], machines: ["Machines", "Machines"], switch: ["Switch", "Switch"], power: ["Électricité", "Électricité"], hot: ["Le plus chaud", "Le plus chaud"] };
+      const sizes = { total: [2, 2], machines: [4, 2], switch: [2, 1], power: [1, 1], hot: [1, 1] };
+      specific.push(field("Contenu", seg(Object.keys(views).map(k => [k, views[k][0]]), t.view || "total", v => {
+        if (!t.label || Object.keys(views).some(k => views[k][1] === t.label)) t.label = views[v][1];
+        t.view = v; t.span = Math.min(sizes[v][0], page.cols); t.rows = sizes[v][1]; rerender();
+      }), "Données du dashboard Y-LAB Monitor, à connecter dans l'onglet Homelab. Un appui l'ouvre sur le PC."));
     } else if (t.type === "timer") {
       const num = (key, min) => {
         const i = h("input", { type: "number", min: String(min), max: "600", step: "1", value: t[key] });
@@ -689,13 +729,14 @@
     const oldApp = t.app && t.app.name;
     t.type = type;
     delete t.app; delete t.path; delete t.url; delete t.keys; delete t.target;
-    delete t.style; delete t.metric; delete t.minutes; delete t.breakMinutes; delete t.date; delete t.text;
+    delete t.style; delete t.metric; delete t.minutes; delete t.breakMinutes; delete t.date; delete t.text; delete t.view;
     if (type === "clock") t.style = "digital";
     if (type === "stat") t.metric = "cpu";
     if (type === "timer") { t.minutes = 25; t.breakMinutes = 0; }
     if (type === "countdown") { const d = new Date(Date.now() + 7 * 86400000); t.date = d.toISOString().slice(0, 10); }
     if (type === "note") t.text = "";
     if (type === "weather") { t.span = Math.min(2, curPage().cols); t.rows = 2; }
+    if (type === "homelab") { t.view = "total"; t.span = Math.min(2, curPage().cols); t.rows = 2; }
     if (type === "app") t.app = { id: "", name: "" };
     if (type === "file") t.path = "";
     if (type === "url") t.url = "";
@@ -1035,6 +1076,26 @@
         field("Afficher l'horloge en grand après", seg([[0, "Jamais"], [1, "1 min"], [2, "2 min"], [5, "5 min"], [10, "10 min"], [30, "30 min"]],
           c.screensaver, v => { c.screensaver = v; rr(); })),
         toggle("Assombrir l'horloge en veille (protège l'écran)", c, "dim")));
+  }
+
+  // ---------- onglet Homelab ----------
+  function tabLab() {
+    const lab = W.DATA.lab || {};
+    const url = h("input", { type: "url", value: lab.url || "http://localhost:8099" });
+    const pw = h("input", { type: "password", autocomplete: "off", placeholder: "Celui choisi au premier lancement du dashboard" });
+    const go = async e => {
+      e.preventDefault();
+      try {
+        W.DATA.lab = await api("/api/homelab/connect", { body: { url: url.value, password: pw.value } });
+        toast("Homelab connecté ✓"); renderSettings();
+      } catch (err) { toast(err.message); }
+    };
+    const status = !lab.connected ? "Pas encore connecté." : lab.error ? lab.error : "Connecté à " + lab.url + ".";
+    return h("form", { style: { maxWidth: "640px" }, onsubmit: go }, h("div", { class: "card" }, h("h3", {}, "Dashboard Y-LAB Monitor"),
+      h("p", { style: { marginBottom: "12px" } }, status),
+      field("Adresse", url, "Sur ce PC : http://localhost:8099. Sinon l'adresse de la machine qui le fait tourner."),
+      field("Mot de passe du dashboard", pw, "Il sert une seule fois et n'est pas enregistré."),
+      h("button", { class: "btn primary", type: "submit" }, svg("check"), lab.connected ? "Reconnecter" : "Connecter")));
   }
 
   // ---------- onglet Sauvegarde ----------

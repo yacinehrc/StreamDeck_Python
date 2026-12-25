@@ -86,7 +86,7 @@ La console affiche :
 
 ```
 [21:17:15] Sur ce PC             : http://localhost:8765
-[21:17:15] Téléphone / tablette  : http://192.168.1.25:8765  (même réseau WiFi)
+[21:17:15] Téléphone / tablette  : http://192.168.1.42:8765  (même réseau WiFi)
 [21:17:15] Ctrl+C pour arrêter.
 ```
 
@@ -129,12 +129,21 @@ Ou en double-cliquant dans le dossier [`scripts/`](scripts) : `lancer.bat`, `lan
 5. **Apparence** : choisis un thème, une image de fond, ajuste couleurs, arrondis, tailles… L'aperçu se met à jour en direct.
 6. **Enregistrer** : tous les écrans connectés se mettent à jour.
 
-Par défaut, 3 pages : **Principal** (son, applis, multimédia), **Raccourcis** et **Infos** (météo, température, horloge analogique, processeur, mémoire, Pomodoro, compte à rebours, réseau). Balaye l'écran pour passer de l'une à l'autre.
+Par défaut, 4 pages : **Principal** (son, applis, multimédia), **Raccourcis** et **Infos** (météo, température, horloge analogique, processeur, mémoire, Pomodoro, compte à rebours, réseau). Balaye l'écran pour passer de l'une à l'autre.
 
 <p align="center">
   <img src="docs/screenshots/parametres_bouton.png" alt="Édition d'un bouton" width="49%">
   <img src="docs/screenshots/parametres_apparence.png" alt="Réglages d'apparence" width="49%">
 </p>
+
+### Page Homelab
+
+La 4ᵉ page affiche le dashboard **Y-LAB Monitor** : totaux du homelab, ports du switch, électricité, et pour chaque machine CPU, RAM, disques et température de chaque composant. Un nouvel appareil branché au switch ouvre une alerte sur tous les écrans, où tu peux le nommer.
+
+1. Lance le dashboard (`ylab-monitor/Demarrer-Windows.bat`, ou `Lancer_Tout.bat` qui démarre les deux).
+2. Touche une case de la page Homelab, ou **⚙ → Homelab**, puis entre l'adresse et le mot de passe du dashboard.
+
+Le mot de passe n'est pas enregistré. Le jeton obtenu est gardé dans `homelab.json`, jamais envoyé aux écrans. Comme le reste du deck, la page est visible par tous les appareils du réseau local.
 
 ### Types de boutons
 

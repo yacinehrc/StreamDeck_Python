@@ -390,7 +390,8 @@ class IconService(threading.Thread):
 TILE_TYPES = {"vol_down", "vol_up", "mute", "play", "next", "prev", "volume", "clock",
               "app", "file", "url", "hotkey", "page", "empty",
               # widgets (affichage d'informations)
-              "weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery"}
+              "weather", "temp", "stat", "timer", "stopwatch", "countdown", "note", "counter", "battery", "homelab"}
+HOMELAB_VIEWS = {"total", "switch", "power", "hot", "machines"}
 STAT_METRICS = {"cpu", "ram", "disk", "net", "pcbattery"}
 CLOCK_STYLES = {"digital", "analog", "date"}
 ICON_KINDS = {"auto", "builtin", "emoji", "image", "none"}
@@ -564,6 +565,8 @@ def _clean_tile(t, ids: set):
         out["style"] = t.get("style") if t.get("style") in CLOCK_STYLES else "digital"
     elif typ == "stat":
         out["metric"] = t.get("metric") if t.get("metric") in STAT_METRICS else "cpu"
+    elif typ == "homelab":
+        out["view"] = t.get("view") if t.get("view") in HOMELAB_VIEWS else "total"
     elif typ == "timer":
         out["minutes"] = _num(t.get("minutes", 25), 0.5, 600, 25.0)
         out["breakMinutes"] = _num(t.get("breakMinutes", 0), 0, 120, 0.0)
@@ -608,6 +611,7 @@ def clean_config(cfg: dict) -> dict:
                             "tiles": [_clean_tile(t, ids) for t in tiles]})
     return {"version": 2, "auto_matched": bool(cfg.get("auto_matched", False)),
             "v3_pages": bool(cfg.get("v3_pages", False)),
+            "homelab_page": bool(cfg.get("homelab_page", False)),
             "match_rev": int(_num(cfg.get("match_rev", 0), 0, 99, 0)),
             "volume_step": int(_num(cfg.get("volume_step", 4), 1, 20, 4)),
             "theme": _clean_section(cfg.get("theme"), DEFAULT_THEME),
@@ -633,6 +637,7 @@ class ConfigStore:
             log("config.json invalide, configuration par défaut utilisée :", e)
             self.cfg = clean_config(default_config())
         self._add_infos_page()
+        self._add_homelab_page()
         self._write()
 
     def _add_infos_page(self):
@@ -646,6 +651,24 @@ class ConfigStore:
             self.cfg["pages"].append(page)
             log("Nouvelle page « Infos » ajoutée (météo, température, stats du PC…)")
         self.cfg["v3_pages"] = True
+
+    def _add_homelab_page(self):
+        """Ajoute une seule fois la page « Homelab », en 4e position. Copie avant : config.homelab.bak"""
+        if self.cfg.get("homelab_page"):
+            return
+        self.cfg["homelab_page"] = True
+        pages = self.cfg["pages"]
+        if len(pages) >= 50 or any(t["type"] == "homelab" for p in pages for t in p["tiles"]):
+            return
+        if self.path.is_file():
+            self.path.with_suffix(".homelab.bak").write_text(self.path.read_text(encoding="utf-8"), encoding="utf-8")
+        at = min(3, len(pages))
+        for p in pages:                      # les boutons « Aller à une page » gardent leur destination
+            for t in p["tiles"]:
+                if t["type"] == "page" and t["target"] >= at:
+                    t["target"] += 1
+        pages.insert(at, clean_config({"pages": [homelab_page()]})["pages"][0])
+        log("Nouvelle page « Homelab » ajoutée")
 
     def _write(self):
         tmp = self.path.with_suffix(".tmp")
@@ -661,7 +684,7 @@ class ConfigStore:
     def save(self, new_cfg: dict):
         cleaned = clean_config(new_cfg)
         cleaned["match_rev"] = max(cleaned["match_rev"], self.cfg.get("match_rev", 0))
-        cleaned["v3_pages"] = True
+        cleaned["v3_pages"] = cleaned["homelab_page"] = True
         with self.lock:
             self.cfg = cleaned
             self.rev += 1
@@ -767,6 +790,8 @@ def open_target(target: str):
 
 
 class Engine(threading.Thread):
+    homelab = None
+
     def __init__(self, store: ConfigStore, catalog: AppCatalog):
         super().__init__(daemon=True)
         self.store = store
@@ -844,6 +869,8 @@ class Engine(threading.Thread):
         elif typ == "url" and t.get("url"):
             log("Site :", t["url"])
             open_target(t["url"])
+        elif typ == "homelab" and self.homelab and self.homelab.url:
+            open_target(self.homelab.url + "/#" + ("switch" if t.get("view") == "switch" else "all"))
         elif typ == "hotkey" and t.get("keys"):
             send_hotkey(parse_hotkey(t["keys"]))
 
@@ -1042,8 +1069,112 @@ class StatsSampler(threading.Thread):
                 time.sleep(5)
 
 
+# =====================================================================
+#  Homelab : lit le dashboard Y-LAB Monitor (adresse et jeton dans homelab.json)
+# =====================================================================
+class Homelab(threading.Thread):
+    FILE = HERE / "homelab.json"        # à part : config.json est lisible par tous les écrans
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.url, self.token, self.data, self.error = "", "", None, ""
+        self.asked = self.live = 0.0     # dernier écran connecté / dernière page Homelab affichée
+        self.wake = threading.Event()
+        try:
+            saved = json.loads(self.FILE.read_text(encoding="utf-8"))
+            self.url, self.token = str(saved["url"]), str(saved["token"])
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+
+    def _call(self, path, body=None, base=None, timeout=5):
+        import urllib.error
+        import urllib.request
+        req = urllib.request.Request((base or self.url) + path, method="POST" if body else "GET",
+                                     data=json.dumps(body).encode() if body else None,
+                                     headers={"Content-Type": "application/json", "X-Token": self.token})
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(req, timeout=timeout) as r:
+                data = json.loads(r.read(2_000_000))
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read(10_000)).get("error")
+            except (ValueError, AttributeError):
+                msg = None
+            raise ValueError(msg or f"erreur {e.code}")
+        except (OSError, ValueError):
+            raise ValueError("Dashboard injoignable. Est-il lancé ?")
+        if not isinstance(data, dict):
+            raise ValueError("ce n'est pas le dashboard Y-LAB")
+        return data
+
+    def connect(self, url, password):
+        url = str(url or "").strip().rstrip("/")
+        if not re.match(r"^https?://[A-Za-z0-9.:\[\]-]+$", url):
+            raise ValueError("adresse attendue, par exemple http://localhost:8099")
+        token = self._call("/api/deck/login", {"password": str(password)}, base=url).get("token")
+        if not token:
+            raise ValueError("ce n'est pas le dashboard Y-LAB")
+        self.url, self.token = url, token
+        self.FILE.write_text(json.dumps({"url": url, "token": token}), encoding="utf-8")
+        self.refresh()
+
+    def refresh(self):
+        try:
+            live = time.time() - self.live < 5
+            self.data, self.error = self._call("/api/deck" + ("?live=1" if live else "")), ""
+        except ValueError as e:
+            self.error = str(e)
+
+    def run(self):
+        while True:
+            # Rien n'est lu quand aucun écran n'est ouvert, et c'est ralenti hors de la page Homelab
+            if self.token and time.time() - self.asked < 10:
+                self.refresh()
+            self.wake.wait(3 if time.time() - self.live < 5 else 15)
+            self.wake.clear()
+
+    def public(self, live):
+        now = time.time()
+        if now - self.asked > 10 or (live and now - self.live > 5):
+            self.wake.set()
+        self.asked = now
+        if live:
+            self.live = now
+        d = copy.copy(self.data) if self.data else None
+        if d:       # l'écran reçoit un identifiant opaque, pas l'adresse MAC
+            d["new"] = [{**n, "id": self._opaque(n["id"])} for n in d.get("new", [])]
+        return {"connected": bool(self.token), "url": self.url, "error": self.error, "data": d}
+
+    @staticmethod
+    def _opaque(mac):
+        import hashlib
+        return hashlib.sha256(mac.encode()).hexdigest()[:12]
+
+    def name_device(self, ident, name):
+        for n in (self.data or {}).get("new", []):
+            if self._opaque(n["id"]) == ident:
+                body = {"mac": n["id"]}
+                if name.strip():
+                    body["name"] = name.strip()[:40]
+                self._call("/api/deck/device", body)
+                return self.refresh()
+        raise ValueError("appareil déjà traité")
+
+
+def homelab_page():
+    """4e page : totaux, switch, électricité, températures et composants de chaque machine."""
+    def w(label, view, span, rows, bg=""):
+        return {**tile("homelab", label, bg=bg), "view": view, "span": span, "rows": rows}
+    return {"name": "Homelab", "cols": 4, "tiles": [
+        w("Homelab", "total", 2, 2, "#46356d"), w("Switch", "switch", 2, 1),
+        w("Électricité", "power", 1, 1), w("Le plus chaud", "hot", 1, 1),
+        w("Machines", "machines", 4, 2)]}
+
+
 def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
-                 icons: IconService, weather: WeatherService, sampler: StatsSampler):
+                 icons: IconService, weather: WeatherService, sampler: StatsSampler,
+                 homelab: Homelab):
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "StreamDeckPython/3"
@@ -1081,6 +1212,7 @@ def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
                 st["rev"] = store.rev
                 st["time"] = local_epoch()
                 st["stats"] = sampler.stats
+                st["lab"] = homelab.public(live=bool(q.get("lab")))
                 return self._send(200, st)
             if path == "/api/weather":
                 return self._send(200, weather.get())
@@ -1138,6 +1270,19 @@ def make_handler(engine: Engine, store: ConfigStore, catalog: AppCatalog,
                     return self._send(400, {"error": "niveau invalide"})
                 engine.submit("volset", level)
                 return self._send(200, {"ok": True})
+            if path.startswith("/api/homelab/"):
+                if "application/json" not in (self.headers.get("Content-Type") or ""):
+                    return self._send(400, {"error": "JSON attendu"})
+                try:
+                    if path.endswith("/connect"):
+                        homelab.connect(body.get("url"), body.get("password") or "")
+                    elif path.endswith("/device"):
+                        homelab.name_device(str(body.get("id", "")), str(body.get("name") or ""))
+                    else:
+                        return self._send(404, {"error": "introuvable"})
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, homelab.public(live=True))
             if path == "/api/auth":                 # compatibilité anciennes pages
                 return self._send(200, {"ok": True})
             if path == "/api/config":
@@ -1208,7 +1353,9 @@ def main():
     if use_web:
         sampler = StatsSampler()
         sampler.start()
-        handler = make_handler(engine, store, catalog, icons, WeatherService(store), sampler)
+        homelab = engine.homelab = Homelab()
+        homelab.start()
+        handler = make_handler(engine, store, catalog, icons, WeatherService(store), sampler, homelab)
         try:
             server = ThreadingHTTPServer((args.host, args.web_port), handler)
         except OSError as e:

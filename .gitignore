@@ -1,17 +1,30 @@
-# Config locale (contient ton code PIN et tes chemins)
+# ---- Données personnelles : ne JAMAIS publier ----
+# Réglages du deck (pages, chemins, ville…)
 config.json
 config.*.bak
+config.*.json
 config.tmp
-icons_cache/
+# Connexion au dashboard Y-LAB Monitor (jeton d'accès)
+homelab.json
+# Données du dashboard Y-LAB Monitor (mots de passe, jetons, historique)
+ylab-monitor/data/
+*.db
+*.sqlite
+*.env
+# Sauvegardes locales
+sauvegarde*/
+*.bak
 
-# Python
+# ---- Fichiers générés ----
+icons_cache/
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 
-# Système / éditeurs
+# ---- Système / éditeurs ----
 .DS_Store
 Thumbs.db
+desktop.ini
 .vscode/
 .idea/
