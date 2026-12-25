@@ -11,8 +11,8 @@ Volume, applications, raccourcis clavier, multimédia, mais aussi météo, temp�
 ![Dépendances front](https://img.shields.io/badge/front-0%20d%C3%A9pendance-blueviolet)
 
 <p align="center">
-  <img src="docs/screenshots/telephone_paysage.png" alt="Interface sur un téléphone en paysage" width="49%">
-  <img src="docs/screenshots/infos_telephone.png" alt="Page Infos : météo, température, stats du PC" width="49%">
+  <img src="images/telephone_paysage.png" alt="Interface sur un téléphone en paysage" width="49%">
+  <img src="images/infos_telephone.png" alt="Page Infos : météo, température, stats du PC" width="49%">
 </p>
 
 ---
@@ -53,9 +53,9 @@ Le PC fait tourner un petit serveur ; l'écran de contrôle n'est qu'une **page 
 | 🖥️ **Un autre PC** | `http://<IP-du-PC>:8765` depuis le réseau local | Piloter le PC de stream depuis un autre poste |
 
 <p align="center">
-  <img src="docs/screenshots/tablette_theme_verre.png" alt="Tablette, thème Verre" width="44%">
-  <img src="docs/screenshots/pc_navigateur.png" alt="Dans le navigateur d'un PC" width="38%">
-  <img src="docs/screenshots/telephone_portrait.png" alt="Téléphone en portrait" width="14%">
+  <img src="images/tablette_theme_verre.png" alt="Tablette, thème Verre" width="44%">
+  <img src="images/pc_navigateur.png" alt="Dans le navigateur d'un PC" width="38%">
+  <img src="images/telephone_portrait.png" alt="Téléphone en portrait" width="14%">
 </p>
 
 ---
@@ -132,8 +132,8 @@ Ou en double-cliquant dans le dossier [`scripts/`](scripts) : `lancer.bat`, `lan
 Par défaut, 4 pages : **Principal** (son, applis, multimédia), **Raccourcis** et **Infos** (météo, température, horloge analogique, processeur, mémoire, Pomodoro, compte à rebours, réseau). Balaye l'écran pour passer de l'une à l'autre.
 
 <p align="center">
-  <img src="docs/screenshots/parametres_bouton.png" alt="Édition d'un bouton" width="49%">
-  <img src="docs/screenshots/parametres_apparence.png" alt="Réglages d'apparence" width="49%">
+  <img src="images/parametres_bouton.png" alt="Édition d'un bouton" width="49%">
+  <img src="images/parametres_apparence.png" alt="Réglages d'apparence" width="49%">
 </p>
 
 ### Page Homelab
@@ -144,6 +144,10 @@ La 4ᵉ page affiche le dashboard **Y-LAB Monitor** : totaux du homelab, ports d
 2. Touche une case de la page Homelab, ou **⚙ → Homelab**, puis entre l'adresse et le mot de passe du dashboard.
 
 Le mot de passe n'est pas enregistré. Le jeton obtenu est gardé dans `homelab.json`, jamais envoyé aux écrans. Comme le reste du deck, la page est visible par tous les appareils du réseau local.
+
+<p align="center">
+  <img src="images/page_homelab.png" alt="Page Homelab : dashboard Y-LAB Monitor" width="98%">
+</p>
 
 ### Types de boutons
 
@@ -175,17 +179,17 @@ Le mot de passe n'est pas enregistré. Le jeton obtenu est gardé dans `homelab.
 | Horloge | Numérique, analogique ou calendrier | Horloge plein écran (numérique) |
 
 <p align="center">
-  <img src="docs/screenshots/infos_tablette.png" alt="Page Infos sur tablette" width="49%">
-  <img src="docs/screenshots/parametres_meteo.png" alt="Choix de la ville" width="49%">
+  <img src="images/infos_tablette.png" alt="Page Infos sur tablette" width="49%">
+  <img src="images/parametres_meteo.png" alt="Choix de la ville" width="49%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/page_stream.png" alt="Page Stream avec curseur de volume" width="49%">
-  <img src="docs/screenshots/horloge.png" alt="Horloge plein écran" width="49%">
+  <img src="images/page_stream.png" alt="Page Stream avec curseur de volume" width="49%">
+  <img src="images/horloge.png" alt="Horloge plein écran" width="49%">
 </p>
 <p align="center">
-  <img src="docs/screenshots/tablette_theme_neon.png" alt="Thème Néon" width="49%">
-  <img src="docs/screenshots/bibliotheque_icones.png" alt="Bibliothèque d'icônes" width="49%">
+  <img src="images/tablette_theme_neon.png" alt="Thème Néon" width="49%">
+  <img src="images/bibliotheque_icones.png" alt="Bibliothèque d'icônes" width="49%">
 </p>
 
 ### Astuces d'affichage
@@ -240,7 +244,7 @@ StreamDeck_Python/
 │   ├── icons.js          # 60 icônes SVG dessinées pour le projet
 │   └── manifest.webmanifest
 ├── scripts/              # lancer / lancer en arrière-plan / arrêter (Windows)
-├── docs/screenshots/
+├── images/
 └── config.json           # créé au 1er lancement (non versionné : tes réglages)
 ```
 
@@ -304,45 +308,3 @@ StreamDeck_Python/
 - [ ] Profils automatiques selon l'application au premier plan
 - [ ] Intégration OBS (WebSocket) : scènes, enregistrement, live
 - [ ] Version matérielle autonome : écran tactile ESP32-S3 7" relié en WiFi au même serveur
-
----
-
-## 🙏 Inspiration
-
-Les widgets de la v3 s'inspirent de [PhoneBox](https://github.com/ersinkoc/phonebox), qui transforme un vieux téléphone Android en tableau de bord de bureau. StreamDeck Python reprend l'idée dans une version 100 % navigateur, sans appli à installer.
-
----
-
-## 📄 Licence
-
-[MIT](LICENSE) — libre de l'utiliser, de le modifier et de le partager.
-
----
-
-## 🐙 Publier sur GitHub
-
-Dépôt : **https://github.com/yacinehrc/StreamDeck_Python**
-
-Envoyer une mise à jour, depuis le dossier du projet :
-
-```bash
-git add .
-git commit -m "Description de la modification"
-git push
-```
-
-<details>
-<summary>Premier envoi / nouveau PC</summary>
-
-```bash
-git init
-git add .
-git commit -m "StreamDeck Python"
-git branch -M main
-git remote add origin https://github.com/yacinehrc/StreamDeck_Python.git
-git push -u origin main
-```
-
-Récupérer le projet sur un autre PC : `git clone https://github.com/yacinehrc/StreamDeck_Python.git`
-
-</details>
